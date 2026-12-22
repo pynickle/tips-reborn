@@ -1,0 +1,292 @@
+package com.euphony.tips_reborn.config;
+
+import com.euphony.tips_reborn.TipsReborn;
+import com.euphony.tips_reborn.model.CyclePolicy;
+import com.euphony.tips_reborn.model.PeriodicTipStyle;
+import com.euphony.tips_reborn.model.TipAnchor;
+import com.euphony.tips_reborn.model.TipId;
+import com.euphony.tips_reborn.platform.Platform;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+public class TipsRebornConfig {
+    private static final Gson GSON = new GsonBuilder()
+            .setPrettyPrinting()
+            .disableHtmlEscaping()
+            .create();
+
+    public static final TipsRebornConfig DEFAULTS = new TipsRebornConfig();
+
+    private static volatile TipsRebornConfig instance;
+
+    public boolean enabled = true;
+    public CyclePolicy cycleMode = CyclePolicy.DYNAMIC;
+    public int defaultCycleTimeMs = 7000;
+    public int minCycleTimeMs = 4000;
+    public int maxCycleTimeMs = 15000;
+    public float readingSpeedMultiplier = 1.0f;
+
+    public TipAnchor anchor = TipAnchor.BOTTOM_LEFT;
+    public int offsetX = 10;
+    public int offsetY = 10;
+    public float maxWidthPercent = 0.35f;
+
+    public boolean showBackgroundCard = true;
+    public boolean enableFadeAnimation = true;
+    public boolean showProgressBar = true;
+    public boolean showHoverControls = true;
+
+    public boolean showOnLoadingScreens = true;
+    public boolean showOnPauseScreen = true;
+    public boolean showOnDeathScreen = true;
+    public boolean showOnSleepingScreen = true;
+    public boolean showOnTitleScreen = false;
+    public boolean showOnContainerScreens = false;
+
+    public List<String> screenWhitelist = new ArrayList<>();
+    public List<String> screenBlacklist = new ArrayList<>();
+    public Set<String> mutedNamespaces = new LinkedHashSet<>();
+    public Set<String> mutedTips = new LinkedHashSet<>();
+
+    public boolean periodicTipsEnabled = false;
+    public int periodicIntervalSeconds = 600;
+    public PeriodicTipStyle periodicStyle = PeriodicTipStyle.CHAT;
+
+    private static final class PlatformPaths {
+        static final Path CONFIG_DIR = Platform.getConfigFolder().resolve(TipsReborn.MOD_ID);
+        static final Path CONFIG_FILE = CONFIG_DIR.resolve("config.json");
+        static final Path LOCAL_TIPS_DIR = CONFIG_DIR.resolve("tips");
+    }
+
+    public static Path getConfigDir() {
+        return PlatformPaths.CONFIG_DIR;
+    }
+
+    public static Path getConfigPath() {
+        return PlatformPaths.CONFIG_FILE;
+    }
+
+    public static Path getLocalTipsDir() {
+        return PlatformPaths.LOCAL_TIPS_DIR;
+    }
+
+    public static TipsRebornConfig get() {
+        TipsRebornConfig current = instance;
+        if (current == null) {
+            current = load();
+        }
+        return current;
+    }
+
+    public static void setInstance(TipsRebornConfig config) {
+        Objects.requireNonNull(config, "config");
+        config.normalize();
+        instance = config;
+    }
+
+    public static TipsRebornConfig load() {
+        Path path = getConfigPath();
+        TipsRebornConfig loaded = loadFrom(path);
+        if (!Files.exists(path)) {
+            loaded.saveTo(path);
+        }
+        instance = loaded;
+        return loaded;
+    }
+
+    public static void save() {
+        get().saveTo(getConfigPath());
+    }
+
+    public static TipsRebornConfig fromJson(String json) {
+        if (json == null || json.isBlank()) {
+            return new TipsRebornConfig().normalize();
+        }
+        try {
+            TipsRebornConfig parsed = GSON.fromJson(json, TipsRebornConfig.class);
+            if (parsed == null) {
+                return new TipsRebornConfig().normalize();
+            }
+            return parsed.normalize();
+        } catch (JsonParseException e) {
+            TipsReborn.LOGGER.warn("Failed to parse Tips Reborn config JSON, falling back to defaults: {}", e.getMessage());
+            return new TipsRebornConfig().normalize();
+        }
+    }
+
+    public String toJson() {
+        normalize();
+        return GSON.toJson(this);
+    }
+
+    public static TipsRebornConfig loadFrom(Path path) {
+        if (path == null || !Files.exists(path)) {
+            return new TipsRebornConfig().normalize();
+        }
+        try {
+            String raw = Files.readString(path, StandardCharsets.UTF_8);
+            return fromJson(raw);
+        } catch (IOException e) {
+            TipsReborn.LOGGER.warn("Failed to read Tips Reborn config from {}, falling back to defaults", path, e);
+            return new TipsRebornConfig().normalize();
+        }
+    }
+
+    public void saveTo(Path path) {
+        Objects.requireNonNull(path, "path");
+        normalize();
+        try {
+            Path parent = path.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
+            Files.writeString(tmp, GSON.toJson(this), StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            TipsReborn.LOGGER.error("Failed to save Tips Reborn config to {}", path, e);
+        }
+    }
+
+    public TipsRebornConfig normalize() {
+        if (cycleMode == null) {
+            cycleMode = CyclePolicy.DYNAMIC;
+        }
+        defaultCycleTimeMs = clampInt(defaultCycleTimeMs, 1500, 60000);
+        minCycleTimeMs = clampInt(minCycleTimeMs, 1500, 30000);
+        maxCycleTimeMs = clampInt(maxCycleTimeMs, minCycleTimeMs, 60000);
+
+        if (!Float.isFinite(readingSpeedMultiplier)) {
+            readingSpeedMultiplier = 1.0f;
+        } else {
+            readingSpeedMultiplier = clampFloat(readingSpeedMultiplier, 0.25f, 3.0f);
+        }
+
+        if (anchor == null) {
+            anchor = TipAnchor.BOTTOM_LEFT;
+        }
+        offsetX = clampInt(offsetX, -500, 500);
+        offsetY = clampInt(offsetY, -500, 500);
+
+        if (!Float.isFinite(maxWidthPercent)) {
+            maxWidthPercent = 0.35f;
+        } else {
+            maxWidthPercent = clampFloat(maxWidthPercent, 0.15f, 0.90f);
+        }
+
+        screenWhitelist = cleanList(screenWhitelist);
+        screenBlacklist = cleanList(screenBlacklist);
+        mutedNamespaces = cleanSet(mutedNamespaces);
+        mutedTips = cleanSet(mutedTips);
+
+        periodicIntervalSeconds = clampInt(periodicIntervalSeconds, 30, 7200);
+        if (periodicStyle == null) {
+            periodicStyle = PeriodicTipStyle.CHAT;
+        }
+        return this;
+    }
+
+    public boolean isMuted(TipId tipId) {
+        if (tipId == null) {
+            return false;
+        }
+        return isNamespaceMuted(tipId.namespace()) || (mutedTips != null && mutedTips.contains(tipId.toString()));
+    }
+
+    public boolean isNamespaceMuted(String namespace) {
+        return namespace != null && mutedNamespaces != null && mutedNamespaces.contains(namespace);
+    }
+
+    /**
+     * Toggles mute state for the given tip ID.
+     *
+     * @return {@code true} if the tip is now muted, {@code false} if unmuted
+     */
+    public boolean toggleMuteTip(TipId tipId) {
+        Objects.requireNonNull(tipId, "tipId");
+        if (mutedTips == null) {
+            mutedTips = new LinkedHashSet<>();
+        }
+        String key = tipId.toString();
+        if (mutedTips.contains(key)) {
+            mutedTips.remove(key);
+            return false;
+        }
+        mutedTips.add(key);
+        return true;
+    }
+
+    /**
+     * Toggles mute state for an entire namespace.
+     *
+     * @return {@code true} if the namespace is now muted, {@code false} if unmuted
+     */
+    public boolean toggleMuteNamespace(String namespace) {
+        if (namespace == null || namespace.isBlank()) {
+            return false;
+        }
+        if (mutedNamespaces == null) {
+            mutedNamespaces = new LinkedHashSet<>();
+        }
+        String normalized = namespace.trim();
+        if (mutedNamespaces.contains(normalized)) {
+            mutedNamespaces.remove(normalized);
+            return false;
+        }
+        mutedNamespaces.add(normalized);
+        return true;
+    }
+
+    public TipsRebornConfig copy() {
+        return fromJson(toJson());
+    }
+
+    private static int clampInt(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static float clampFloat(float value, float min, float max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static List<String> cleanList(List<String> input) {
+        List<String> result = new ArrayList<>();
+        if (input != null) {
+            for (String item : input) {
+                if (item != null && !item.isBlank()) {
+                    result.add(item.trim());
+                }
+            }
+        }
+        return result;
+    }
+
+    private static Set<String> cleanSet(Set<String> input) {
+        Set<String> result = new LinkedHashSet<>();
+        if (input != null) {
+            for (String item : input) {
+                if (item != null && !item.isBlank()) {
+                    result.add(item.trim());
+                }
+            }
+        }
+        return result;
+    }
+}

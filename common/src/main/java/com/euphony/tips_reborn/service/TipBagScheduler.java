@@ -1,0 +1,371 @@
+package com.euphony.tips_reborn.service;
+
+import com.euphony.tips_reborn.config.TipsRebornConfig;
+import com.euphony.tips_reborn.model.CyclePolicy;
+import com.euphony.tips_reborn.model.TipDefinition;
+import com.euphony.tips_reborn.model.TipId;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Random;
+import java.util.function.Function;
+
+public final class TipBagScheduler {
+    private static final int MAX_HISTORY_SIZE = 64;
+    private static final double BASE_DYNAMIC_MS = 2000.0;
+    private static final double MS_PER_WORD = 300.0;
+    private static final double MS_PER_CJK_CHAR = 220.0;
+
+    private final Random random;
+    private final List<TipId> bag = new ArrayList<>();
+    private final Deque<TipId> history = new ArrayDeque<>();
+    private final Deque<TipId> forwardStack = new ArrayDeque<>();
+
+    private TipDefinition currentTip;
+    private long elapsedMs;
+    private long currentDurationMs = TipsRebornConfig.DEFAULTS.defaultCycleTimeMs;
+    private boolean userPaused;
+    private boolean hovered;
+
+    public TipBagScheduler() {
+        this(new Random());
+    }
+
+    public TipBagScheduler(Random random) {
+        this.random = Objects.requireNonNull(random, "random");
+    }
+
+    public TipDefinition getCurrentTip() {
+        return currentTip;
+    }
+
+    public long getElapsedMs() {
+        return elapsedMs;
+    }
+
+    public long getCurrentDurationMs() {
+        return currentDurationMs;
+    }
+
+    public float getProgress() {
+        if (currentDurationMs <= 0) {
+            return 0.0f;
+        }
+        return Math.max(0.0f, Math.min(1.0f, (float) elapsedMs / (float) currentDurationMs));
+    }
+
+    public boolean isPaused() {
+        return userPaused;
+    }
+
+    public void setPaused(boolean paused) {
+        this.userPaused = paused;
+    }
+
+    public boolean togglePaused() {
+        this.userPaused = !this.userPaused;
+        return this.userPaused;
+    }
+
+    public boolean isHovered() {
+        return hovered;
+    }
+
+    public void setHovered(boolean hovered) {
+        this.hovered = hovered;
+    }
+
+    public boolean isEffectivelyPaused() {
+        return userPaused || hovered;
+    }
+
+    public boolean canGoPrevious() {
+        return !history.isEmpty();
+    }
+
+    public void reset() {
+        bag.clear();
+        history.clear();
+        forwardStack.clear();
+        currentTip = null;
+        elapsedMs = 0L;
+        currentDurationMs = TipsRebornConfig.DEFAULTS.defaultCycleTimeMs;
+    }
+
+    public TipDefinition syncEligible(List<TipDefinition> eligible) {
+        if (eligible == null || eligible.isEmpty()) {
+            currentTip = null;
+            elapsedMs = 0L;
+            return null;
+        }
+        Map<TipId, TipDefinition> eligibleById = indexById(eligible);
+        if (currentTip != null && eligibleById.containsKey(currentTip.id())) {
+            currentTip = eligibleById.get(currentTip.id());
+            return currentTip;
+        }
+
+        TipId avoidId = currentTip != null ? currentTip.id() : null;
+        TipDefinition drawn = drawFromBag(eligible, eligibleById, avoidId);
+        currentTip = drawn;
+        elapsedMs = 0L;
+        return currentTip;
+    }
+
+    public TipDefinition tick(
+            long deltaMs,
+            List<TipDefinition> eligible,
+            Function<TipDefinition, String> plainTextResolver,
+            TipsRebornConfig config
+    ) {
+        TipId previousId = currentTip != null ? currentTip.id() : null;
+        TipDefinition synced = syncEligible(eligible);
+        if (synced == null) {
+            return null;
+        }
+
+        boolean switched = !synced.id().equals(previousId);
+        currentDurationMs = resolveDuration(synced, plainTextResolver, config);
+        if (switched) {
+            return synced;
+        }
+
+        if (!isEffectivelyPaused() && deltaMs > 0) {
+            elapsedMs += deltaMs;
+            if (elapsedMs >= currentDurationMs) {
+                TipDefinition advanced = next(eligible);
+                if (advanced != null) {
+                    currentDurationMs = resolveDuration(advanced, plainTextResolver, config);
+                }
+                return advanced;
+            }
+        }
+        return currentTip;
+    }
+
+    public TipDefinition next(List<TipDefinition> eligible) {
+        if (eligible == null || eligible.isEmpty()) {
+            currentTip = null;
+            elapsedMs = 0L;
+            return null;
+        }
+        Map<TipId, TipDefinition> eligibleById = indexById(eligible);
+        TipId previousId = currentTip != null ? currentTip.id() : null;
+
+        if (previousId != null) {
+            pushHistory(previousId);
+        }
+
+        TipDefinition nextTip = popFirstEligible(forwardStack, eligibleById);
+        if (nextTip == null) {
+            nextTip = drawFromBag(eligible, eligibleById, previousId);
+        }
+
+        currentTip = nextTip;
+        elapsedMs = 0L;
+        return currentTip;
+    }
+
+    public TipDefinition previous(List<TipDefinition> eligible) {
+        if (eligible == null || eligible.isEmpty()) {
+            currentTip = null;
+            elapsedMs = 0L;
+            return null;
+        }
+        Map<TipId, TipDefinition> eligibleById = indexById(eligible);
+        TipDefinition prevTip = popFirstEligible(history, eligibleById);
+        if (prevTip == null) {
+            return syncEligible(eligible);
+        }
+        if (currentTip != null) {
+            forwardStack.push(currentTip.id());
+        }
+        currentTip = prevTip;
+        elapsedMs = 0L;
+        return currentTip;
+    }
+
+    public static int computeDurationMs(TipDefinition tip, String plainText, TipsRebornConfig config) {
+        if (tip != null && tip.cycleTimeMs() != null && tip.cycleTimeMs() > 0) {
+            return tip.cycleTimeMs();
+        }
+        TipsRebornConfig cfg = config == null ? TipsRebornConfig.DEFAULTS : config;
+        if (cfg.cycleMode == CyclePolicy.FIXED) {
+            return cfg.defaultCycleTimeMs;
+        }
+
+        int words = 0;
+        int cjkChars = 0;
+        if (plainText != null && !plainText.isEmpty()) {
+            boolean inLatinWord = false;
+            int i = 0;
+            while (i < plainText.length()) {
+                int cp = plainText.codePointAt(i);
+                i += Character.charCount(cp);
+
+                if (isCjkCodePoint(cp)) {
+                    cjkChars++;
+                    if (inLatinWord) {
+                        inLatinWord = false;
+                    }
+                } else if (Character.isLetterOrDigit(cp)) {
+                    if (!inLatinWord) {
+                        words++;
+                        inLatinWord = true;
+                    }
+                } else if (Character.isWhitespace(cp) || cp != '\'' && cp != '-') {
+                    inLatinWord = false;
+                }
+            }
+        }
+
+        double baseMs = BASE_DYNAMIC_MS + (words * MS_PER_WORD) + (cjkChars * MS_PER_CJK_CHAR);
+        float multiplier = (Float.isFinite(cfg.readingSpeedMultiplier) && cfg.readingSpeedMultiplier > 0.0f)
+                ? cfg.readingSpeedMultiplier
+                : 1.0f;
+        long scaled = Math.round(baseMs / multiplier);
+        int min = Math.max(1500, cfg.minCycleTimeMs);
+        int max = Math.max(min, cfg.maxCycleTimeMs);
+        return (int) Math.max(min, Math.min(max, scaled));
+    }
+
+    private static boolean isCjkCodePoint(int cp) {
+        Character.UnicodeScript script = Character.UnicodeScript.of(cp);
+        return script == Character.UnicodeScript.HAN
+                || script == Character.UnicodeScript.HIRAGANA
+                || script == Character.UnicodeScript.KATAKANA
+                || script == Character.UnicodeScript.HANGUL;
+    }
+
+    private static long resolveDuration(
+            TipDefinition tip,
+            Function<TipDefinition, String> plainTextResolver,
+            TipsRebornConfig config
+    ) {
+        String plainText = plainTextResolver != null ? plainTextResolver.apply(tip) : "";
+        return computeDurationMs(tip, plainText, config);
+    }
+
+    private void pushHistory(TipId id) {
+        if (!history.isEmpty() && history.peek().equals(id)) {
+            return;
+        }
+        history.push(id);
+        while (history.size() > MAX_HISTORY_SIZE) {
+            history.removeLast();
+        }
+    }
+
+    private static TipDefinition popFirstEligible(Deque<TipId> stack, Map<TipId, TipDefinition> eligibleById) {
+        while (!stack.isEmpty()) {
+            TipId candidate = stack.pop();
+            TipDefinition found = eligibleById.get(candidate);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private TipDefinition drawFromBag(
+            List<TipDefinition> eligible,
+            Map<TipId, TipDefinition> eligibleById,
+            TipId avoidImmediateRepeat
+    ) {
+        TipDefinition fromExisting = removeFirstEligibleFromBag(eligibleById, avoidImmediateRepeat, eligibleById.size() > 1);
+        if (fromExisting != null) {
+            return fromExisting;
+        }
+
+        refillBag(eligible, avoidImmediateRepeat);
+        TipDefinition fromRefilled = removeFirstEligibleFromBag(eligibleById, avoidImmediateRepeat, eligibleById.size() > 1);
+        if (fromRefilled != null) {
+            return fromRefilled;
+        }
+        return eligible.get(0);
+    }
+
+    private TipDefinition removeFirstEligibleFromBag(
+            Map<TipId, TipDefinition> eligibleById,
+            TipId avoidId,
+            boolean enforceAvoid
+    ) {
+        Iterator<TipId> it = bag.iterator();
+        while (it.hasNext()) {
+            TipId candidate = it.next();
+            TipDefinition found = eligibleById.get(candidate);
+            if (found != null) {
+                if (enforceAvoid && candidate.equals(avoidId)) {
+                    continue;
+                }
+                it.remove();
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private void refillBag(List<TipDefinition> eligible, TipId avoidFirstId) {
+        bag.clear();
+        List<TipDefinition> remaining = new ArrayList<>(indexById(eligible).values());
+        if (remaining.isEmpty()) {
+            return;
+        }
+
+        boolean shouldAvoidFirst = avoidFirstId != null && remaining.size() > 1;
+        while (!remaining.isEmpty()) {
+            TipDefinition picked = pickWeighted(remaining, shouldAvoidFirst ? avoidFirstId : null);
+            shouldAvoidFirst = false;
+            remaining.remove(picked);
+            bag.add(picked.id());
+        }
+    }
+
+    private TipDefinition pickWeighted(List<TipDefinition> candidates, TipId excludeId) {
+        long totalWeight = 0L;
+        for (TipDefinition candidate : candidates) {
+            if (excludeId != null && candidate.id().equals(excludeId)) {
+                continue;
+            }
+            totalWeight += Math.max(1, candidate.weight());
+        }
+        if (totalWeight <= 0L) {
+            return candidates.get(0);
+        }
+
+        long roll = nextLongBounded(totalWeight);
+        long cumulative = 0L;
+        for (TipDefinition candidate : candidates) {
+            if (excludeId != null && candidate.id().equals(excludeId)) {
+                continue;
+            }
+            cumulative += Math.max(1, candidate.weight());
+            if (roll < cumulative) {
+                return candidate;
+            }
+        }
+        return candidates.get(candidates.size() - 1);
+    }
+
+    private long nextLongBounded(long bound) {
+        if (bound <= Integer.MAX_VALUE) {
+            return random.nextInt((int) bound);
+        }
+        return Math.floorMod(random.nextLong(), bound);
+    }
+
+    private static Map<TipId, TipDefinition> indexById(List<TipDefinition> tips) {
+        Map<TipId, TipDefinition> map = new LinkedHashMap<>();
+        for (TipDefinition tip : tips) {
+            if (tip != null) {
+                map.put(tip.id(), tip);
+            }
+        }
+        return map;
+    }
+}

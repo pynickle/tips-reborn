@@ -1,0 +1,91 @@
+{
+  "defaults": {
+    "category": "tips_reborn:controls"
+  },
+  "tips": [
+    {
+      "id": "controls/swap_offhand",
+      "text": {
+        "translate": "tip.tips_reborn.controls.swap_offhand",
+        "with": [
+          {
+            "keybind": "key.swapOffhand",
+            "color": "aqua"
+          }
+        ]
+      }
+    },
+    {
+      "id": "controls/pick_block",
+      "text": {
+        "translate": "tip.tips_reborn.controls.pick_block",
+        "with": [
+          {
+            "keybind": "key.pickItem",
+            "color": "aqua"
+          }
+        ]
+      }
+    },
+    {
+      "id": "controls/sneak_edge_safety",
+      "text": {
+        "translate": "tip.tips_reborn.controls.sneak_edge_safety",
+        "with": [
+          {
+            "keybind": "key.sneak",
+            "color": "aqua"
+          }
+        ]
+      }
+    },
+    {
+      "id": "controls/drop_full_stack",
+      "text": {
+        "translate": "tip.tips_reborn.controls.drop_full_stack",
+        "with": [
+          {
+            "keybind": "key.drop",
+            "color": "aqua"
+          }
+        ]
+      }
+    },
+    {
+      "id": "controls/toggle_perspective",
+      "text": {
+        "translate": "tip.tips_reborn.controls.toggle_perspective",
+        "with": [
+          {
+            "keybind": "key.togglePerspective",
+            "color": "aqua"
+          }
+        ]
+      }
+    },
+    {
+      "id": "controls/sprint_swim",
+      "text": {
+        "translate": "tip.tips_reborn.controls.sprint_swim",
+        "with": [
+          {
+            "keybind": "key.sprint",
+            "color": "aqua"
+          }
+        ]
+      }
+    },
+    {
+      "id": "controls/advanced_tooltips",
+      "text": {
+        "translate": "tip.tips_reborn.controls.advanced_tooltips"
+      }
+    },
+    {
+      "id": "controls/chunk_borders",
+      "text": {
+        "translate": "tip.tips_reborn.controls.chunk_borders"
+      }
+    }
+  ]
+}

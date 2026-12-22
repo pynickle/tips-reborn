@@ -1,0 +1,55 @@
+{
+  "defaults": {
+    "category": "tips_reborn:exploration"
+  },
+  "tips": [
+    {
+      "id": "exploration/nether_coordinates",
+      "text": {
+        "translate": "tip.tips_reborn.exploration.nether_coordinates"
+      }
+    },
+    {
+      "id": "exploration/magma_bubble_oxygen",
+      "text": {
+        "translate": "tip.tips_reborn.exploration.magma_bubble_oxygen"
+      }
+    },
+    {
+      "id": "exploration/wool_sculk_dampening",
+      "text": {
+        "translate": "tip.tips_reborn.exploration.wool_sculk_dampening"
+      }
+    },
+    {
+      "id": "exploration/gold_armor_piglins",
+      "text": {
+        "translate": "tip.tips_reborn.exploration.gold_armor_piglins"
+      }
+    },
+    {
+      "id": "exploration/trial_ominous_bottle",
+      "text": {
+        "translate": "tip.tips_reborn.exploration.trial_ominous_bottle"
+      }
+    },
+    {
+      "id": "exploration/respawn_anchor_nether",
+      "text": {
+        "translate": "tip.tips_reborn.exploration.respawn_anchor_nether"
+      }
+    },
+    {
+      "id": "exploration/lodestone_compass",
+      "text": {
+        "translate": "tip.tips_reborn.exploration.lodestone_compass"
+      }
+    },
+    {
+      "id": "exploration/ender_chest_safety",
+      "text": {
+        "translate": "tip.tips_reborn.exploration.ender_chest_safety"
+      }
+    }
+  ]
+}

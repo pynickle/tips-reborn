@@ -1,0 +1,106 @@
+{
+  "branches": [
+    "mc-1.21.1"
+  ],
+  "plugins": [
+    [
+      "@semantic-release/commit-analyzer",
+      {
+        "preset": "conventionalcommits",
+        "parserOpts": {
+          "noteKeywords": ["BREAKING CHANGE", "BREAKING CHANGES", "BREAKING"]
+        }
+      }
+    ],
+    [
+      "@semantic-release/release-notes-generator",
+      {
+        "preset": "conventionalcommits",
+        "presetConfig": {
+          "types": [
+            { "type": "feat", "section": "✨ Features" },
+            { "type": "fix", "section": "🐛 Bug Fixes" },
+            { "type": "docs", "section": "📚 Documentation" },
+            { "type": "style", "section": "💄 Style Improvements" },
+            { "type": "ref", "section": "♻️ Code Refactoring" },
+            { "type": "perf", "section": "⚡ Performance Improvements" },
+            { "type": "test", "section": "✅ Tests" },
+            { "type": "build", "section": "📦 Build System" },
+            { "type": "ci", "section": "👷 CI/CD" },
+            { "type": "chore", "section": "🔧 Miscellaneous Changes" },
+            { "type": "imp", "section": "🚀 Improvements" }
+          ]
+        },
+        "parserOpts": {
+          "noteKeywords": ["BREAKING CHANGE", "BREAKING CHANGES", "BREAKING"]
+        }
+      }
+    ],
+    [
+      "@semantic-release/exec",
+      {
+        "prepareCmd": "./gradlew :fabric:build :neoforge:build -Pmod_version=${nextRelease.version}"
+      }
+    ],
+    [
+      "semantic-release-minecraft",
+      {
+        "game_versions": ["1.21.1"],
+        "mod_loaders": "${ loader }",
+        "display_name": "[${ name } 1.21.1] ${ nextRelease.version }",
+        "glob": "${ loader }/build/libs/tips_reborn-${ loader }-${ nextRelease.version }.jar",
+        "dependencies": [
+          {
+            "slug": "yacl",
+            "type": "optional"
+          }
+        ],
+        "strategies": [
+          {
+            "loader": "fabric",
+            "name": "Fabric"
+          },
+          {
+            "loader": "neoforge",
+            "name": "NeoForge"
+          }
+        ],
+        "curseforge": {
+          "project_id": "1893957",
+          "java_versions": 21,
+          "environments": "client"
+        },
+        "modrinth": {
+          "project_id": "xbcDU1tp",
+          "environment": "client_only",
+          "version_number": "${ nextRelease.version }+${ loader }"
+        }
+      }
+    ],
+    "@semantic-release/changelog",
+    [
+      "@semantic-release/git",
+      {
+        "assets": [
+          "CHANGELOG.md"
+        ],
+        "message": "chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
+      }
+    ]
+  ],
+  "preset": "conventionalcommits",
+  "releaseRules": [
+    {
+      "type": "ref",
+      "release": "patch"
+    },
+    {
+      "type": "style",
+      "release": "patch"
+    },
+    {
+      "type": "imp",
+      "release": "patch"
+    }
+  ]
+}

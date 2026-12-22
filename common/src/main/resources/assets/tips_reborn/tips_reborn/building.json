@@ -1,0 +1,55 @@
+{
+  "defaults": {
+    "category": "tips_reborn:building"
+  },
+  "tips": [
+    {
+      "id": "building/stonecutter_efficiency",
+      "text": {
+        "translate": "tip.tips_reborn.building.stonecutter_efficiency"
+      }
+    },
+    {
+      "id": "building/wax_copper",
+      "text": {
+        "translate": "tip.tips_reborn.building.wax_copper"
+      }
+    },
+    {
+      "id": "building/waterlogging_blast_resistance",
+      "text": {
+        "translate": "tip.tips_reborn.building.waterlogging_blast_resistance"
+      }
+    },
+    {
+      "id": "building/scaffolding_pillar",
+      "text": {
+        "translate": "tip.tips_reborn.building.scaffolding_pillar"
+      }
+    },
+    {
+      "id": "building/light_level_mob_spawning",
+      "text": {
+        "translate": "tip.tips_reborn.building.light_level_mob_spawning"
+      }
+    },
+    {
+      "id": "building/sponge_nether_dry",
+      "text": {
+        "translate": "tip.tips_reborn.building.sponge_nether_dry"
+      }
+    },
+    {
+      "id": "building/lightning_rod_protection",
+      "text": {
+        "translate": "tip.tips_reborn.building.lightning_rod_protection"
+      }
+    },
+    {
+      "id": "building/tinted_glass_darkness",
+      "text": {
+        "translate": "tip.tips_reborn.building.tinted_glass_darkness"
+      }
+    }
+  ]
+}

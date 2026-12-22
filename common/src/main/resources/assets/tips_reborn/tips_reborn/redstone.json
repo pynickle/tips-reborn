@@ -1,0 +1,55 @@
+{
+  "defaults": {
+    "category": "tips_reborn:redstone"
+  },
+  "tips": [
+    {
+      "id": "redstone/hopper_locking",
+      "text": {
+        "translate": "tip.tips_reborn.redstone.hopper_locking"
+      }
+    },
+    {
+      "id": "redstone/comparator_container_read",
+      "text": {
+        "translate": "tip.tips_reborn.redstone.comparator_container_read"
+      }
+    },
+    {
+      "id": "redstone/observer_block_updates",
+      "text": {
+        "translate": "tip.tips_reborn.redstone.observer_block_updates"
+      }
+    },
+    {
+      "id": "redstone/crafter_slot_toggle",
+      "text": {
+        "translate": "tip.tips_reborn.redstone.crafter_slot_toggle"
+      }
+    },
+    {
+      "id": "redstone/copper_bulb_tflipflop",
+      "text": {
+        "translate": "tip.tips_reborn.redstone.copper_bulb_tflipflop"
+      }
+    },
+    {
+      "id": "redstone/repeater_signal_lock",
+      "text": {
+        "translate": "tip.tips_reborn.redstone.repeater_signal_lock"
+      }
+    },
+    {
+      "id": "redstone/target_block_redirect",
+      "text": {
+        "translate": "tip.tips_reborn.redstone.target_block_redirect"
+      }
+    },
+    {
+      "id": "redstone/slime_honey_separation",
+      "text": {
+        "translate": "tip.tips_reborn.redstone.slime_honey_separation"
+      }
+    }
+  ]
+}

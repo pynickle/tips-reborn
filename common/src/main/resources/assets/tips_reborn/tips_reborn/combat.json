@@ -1,0 +1,55 @@
+{
+  "defaults": {
+    "category": "tips_reborn:combat"
+  },
+  "tips": [
+    {
+      "id": "combat/shield_axe_disable",
+      "text": {
+        "translate": "tip.tips_reborn.combat.shield_axe_disable"
+      }
+    },
+    {
+      "id": "combat/critical_hits",
+      "text": {
+        "translate": "tip.tips_reborn.combat.critical_hits"
+      }
+    },
+    {
+      "id": "combat/mace_smash",
+      "text": {
+        "translate": "tip.tips_reborn.combat.mace_smash"
+      }
+    },
+    {
+      "id": "combat/wind_charge_deflect",
+      "text": {
+        "translate": "tip.tips_reborn.combat.wind_charge_deflect"
+      }
+    },
+    {
+      "id": "combat/smite_undead",
+      "text": {
+        "translate": "tip.tips_reborn.combat.smite_undead"
+      }
+    },
+    {
+      "id": "combat/bow_full_draw",
+      "text": {
+        "translate": "tip.tips_reborn.combat.bow_full_draw"
+      }
+    },
+    {
+      "id": "combat/crossbow_fireworks",
+      "text": {
+        "translate": "tip.tips_reborn.combat.crossbow_fireworks"
+      }
+    },
+    {
+      "id": "combat/soul_fire_piglins",
+      "text": {
+        "translate": "tip.tips_reborn.combat.soul_fire_piglins"
+      }
+    }
+  ]
+}

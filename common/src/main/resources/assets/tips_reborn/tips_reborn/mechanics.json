@@ -1,0 +1,55 @@
+{
+  "defaults": {
+    "category": "tips_reborn:mechanics"
+  },
+  "tips": [
+    {
+      "id": "mechanics/campfire_beehive",
+      "text": {
+        "translate": "tip.tips_reborn.mechanics.campfire_beehive"
+      }
+    },
+    {
+      "id": "mechanics/composter_bone_meal",
+      "text": {
+        "translate": "tip.tips_reborn.mechanics.composter_bone_meal"
+      }
+    },
+    {
+      "id": "mechanics/anvil_enchant_order",
+      "text": {
+        "translate": "tip.tips_reborn.mechanics.anvil_enchant_order"
+      }
+    },
+    {
+      "id": "mechanics/grindstone_xp",
+      "text": {
+        "translate": "tip.tips_reborn.mechanics.grindstone_xp"
+      }
+    },
+    {
+      "id": "mechanics/silk_touch_fortune_choice",
+      "text": {
+        "translate": "tip.tips_reborn.mechanics.silk_touch_fortune_choice"
+      }
+    },
+    {
+      "id": "mechanics/water_bucket_fall",
+      "text": {
+        "translate": "tip.tips_reborn.mechanics.water_bucket_fall"
+      }
+    },
+    {
+      "id": "mechanics/name_tag_despawn",
+      "text": {
+        "translate": "tip.tips_reborn.mechanics.name_tag_despawn"
+      }
+    },
+    {
+      "id": "mechanics/cauldron_lava_farm",
+      "text": {
+        "translate": "tip.tips_reborn.mechanics.cauldron_lava_farm"
+      }
+    }
+  ]
+}

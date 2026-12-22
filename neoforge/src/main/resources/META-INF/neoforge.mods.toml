@@ -1,0 +1,41 @@
+modLoader = "javafml"
+loaderVersion = "[2,)"
+issueTrackerURL = "https://github.com/pynickle/tips-reborn/issues"
+license = "AGPL-3.0-or-later"
+
+[[mods]]
+modId = "tips_reborn"
+version = "${version}"
+displayName = "Tips Reborn"
+authors = "ENC_Euphony"
+description = '''
+Contextual, customizable gameplay tips for Minecraft loading, pause, death, sleeping, and optional in-game screens.
+'''
+logoFile = "icon.png"
+
+[[accessTransformers]]
+file = "META-INF/accesstransformer.cfg"
+
+[[dependencies.tips_reborn]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.tips_reborn]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,1.21.2)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.tips_reborn]]
+modId = "yet_another_config_lib_v3"
+type = "optional"
+versionRange = "[3.6,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[mixins]]
+config = "tips_reborn.mixins.json"

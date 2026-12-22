@@ -1,0 +1,125 @@
+package com.euphony.tips_reborn.model;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
+
+public record ConditionContext(
+        boolean inWorld,
+        String gameMode,
+        ScreenTarget screenTarget,
+        Set<String> loadedModIds,
+        String biomeId,
+        Set<String> biomeTags,
+        String dimensionId,
+        Set<String> dimensionTags,
+        Set<String> completedAdvancements
+) {
+    public static final ConditionContext EMPTY = builder().build();
+
+    public ConditionContext {
+        gameMode = normalizeNullable(gameMode);
+        loadedModIds = copyClean(loadedModIds);
+        biomeId = normalizeNullable(biomeId);
+        biomeTags = copyClean(biomeTags);
+        dimensionId = normalizeNullable(dimensionId);
+        dimensionTags = copyClean(dimensionTags);
+        completedAdvancements = copyClean(completedAdvancements);
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    private static String normalizeNullable(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
+    }
+
+    private static Set<String> copyClean(Collection<String> values) {
+        if (values == null || values.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> cleaned = new LinkedHashSet<>();
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                cleaned.add(value.trim());
+            }
+        }
+        return cleaned.isEmpty() ? Set.of() : Collections.unmodifiableSet(cleaned);
+    }
+
+    public static final class Builder {
+        private boolean inWorld;
+        private String gameMode;
+        private ScreenTarget screenTarget;
+        private Set<String> loadedModIds = Set.of();
+        private String biomeId;
+        private Set<String> biomeTags = Set.of();
+        private String dimensionId;
+        private Set<String> dimensionTags = Set.of();
+        private Set<String> completedAdvancements = Set.of();
+
+        public Builder inWorld(boolean inWorld) {
+            this.inWorld = inWorld;
+            return this;
+        }
+
+        public Builder gameMode(String gameMode) {
+            this.gameMode = gameMode;
+            return this;
+        }
+
+        public Builder screenTarget(ScreenTarget screenTarget) {
+            this.screenTarget = screenTarget;
+            return this;
+        }
+
+        public Builder loadedModIds(Collection<String> loadedModIds) {
+            this.loadedModIds = loadedModIds == null ? Set.of() : new LinkedHashSet<>(loadedModIds);
+            return this;
+        }
+
+        public Builder biomeId(String biomeId) {
+            this.biomeId = biomeId;
+            return this;
+        }
+
+        public Builder biomeTags(Collection<String> biomeTags) {
+            this.biomeTags = biomeTags == null ? Set.of() : new LinkedHashSet<>(biomeTags);
+            return this;
+        }
+
+        public Builder dimensionId(String dimensionId) {
+            this.dimensionId = dimensionId;
+            return this;
+        }
+
+        public Builder dimensionTags(Collection<String> dimensionTags) {
+            this.dimensionTags = dimensionTags == null ? Set.of() : new LinkedHashSet<>(dimensionTags);
+            return this;
+        }
+
+        public Builder completedAdvancements(Collection<String> completedAdvancements) {
+            this.completedAdvancements = completedAdvancements == null ? Set.of() : new LinkedHashSet<>(completedAdvancements);
+            return this;
+        }
+
+        public ConditionContext build() {
+            return new ConditionContext(
+                    inWorld,
+                    gameMode,
+                    screenTarget,
+                    loadedModIds,
+                    biomeId,
+                    biomeTags,
+                    dimensionId,
+                    dimensionTags,
+                    completedAdvancements
+            );
+        }
+    }
+}
