@@ -3,8 +3,10 @@ package com.euphony.tips_reborn.service;
 import com.euphony.tips_reborn.config.TipsRebornConfig;
 import com.euphony.tips_reborn.model.TipAnchor;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -75,15 +77,36 @@ public final class TipLayoutCalculator {
         }
     }
 
+    public static List<ControlAction> resolveActiveControls(boolean showPlaybackControls, boolean showBrowserButton) {
+        if (!showPlaybackControls && !showBrowserButton) {
+            return List.of();
+        }
+        List<ControlAction> controls = new ArrayList<>(4);
+        if (showPlaybackControls) {
+            controls.add(ControlAction.PREV);
+            controls.add(ControlAction.PAUSE);
+            controls.add(ControlAction.NEXT);
+        }
+        if (showBrowserButton) {
+            controls.add(ControlAction.BROWSE);
+        }
+        return List.copyOf(controls);
+    }
+
     public static int computeMaxTextWidth(int screenWidth, float maxWidthPercent) {
         int maxCardWidth = computeMaxCardWidth(screenWidth, maxWidthPercent);
         return Math.max(MIN_TEXT_WIDTH, maxCardWidth - CARD_PADDING_X * 2);
     }
 
-    public static int computeMaxTitleWidth(int maxTextWidth, boolean showHoverControls) {
-        int controlsReserve = showHoverControls
-                ? (computeControlsRowWidth() + HEADER_CONTROLS_GAP)
-                : 0;
+    public static int computeMaxTitleWidth(
+            int maxTextWidth,
+            boolean showPlaybackControls,
+            boolean showBrowserButton
+    ) {
+        List<ControlAction> activeControls = resolveActiveControls(showPlaybackControls, showBrowserButton);
+        int controlsReserve = activeControls.isEmpty()
+                ? 0
+                : (computeControlsRowWidth(activeControls.size()) + HEADER_CONTROLS_GAP);
         return Math.max(MIN_TEXT_WIDTH, maxTextWidth - controlsReserve);
     }
 
@@ -102,7 +125,7 @@ public final class TipLayoutCalculator {
         int safeCardWidth = Math.max(MIN_CARD_WIDTH, cardWidth);
         int safeTitleHeight = Math.max(0, titleHeight);
         int safeTextHeight = Math.max(0, textHeight);
-        return buildLayoutResult(x, y, safeCardWidth, safeTitleHeight, safeTextHeight, showProgressBar, false);
+        return buildLayoutResult(x, y, safeCardWidth, safeTitleHeight, safeTextHeight, showProgressBar, List.of());
     }
 
     public static LayoutResult calculate(
@@ -117,7 +140,8 @@ public final class TipLayoutCalculator {
             int textWidth,
             int textHeight,
             boolean showProgressBar,
-            boolean showHoverControls
+            boolean showPlaybackControls,
+            boolean showBrowserButton
     ) {
         TipAnchor effectiveAnchor = anchor == null ? TipAnchor.BOTTOM_LEFT : anchor;
         int safeScreenWidth = Math.max(1, screenWidth);
@@ -127,10 +151,12 @@ public final class TipLayoutCalculator {
         int safeTextWidth = Math.max(0, textWidth);
         int safeTextHeight = Math.max(0, textHeight);
 
-        int controlsRowWidth = showHoverControls ? computeControlsRowWidth() : 0;
+        List<ControlAction> activeControls = resolveActiveControls(showPlaybackControls, showBrowserButton);
+        boolean hasControls = !activeControls.isEmpty();
+        int controlsRowWidth = computeControlsRowWidth(activeControls.size());
 
         int headerWidth = safeTitleWidth;
-        if (showHoverControls) {
+        if (hasControls) {
             headerWidth = safeTitleWidth > 0
                     ? safeTitleWidth + HEADER_CONTROLS_GAP + controlsRowWidth
                     : controlsRowWidth;
@@ -140,7 +166,7 @@ public final class TipLayoutCalculator {
         int desiredCardWidth = Math.max(MIN_CARD_WIDTH, Math.max(safeTextWidth, headerWidth) + CARD_PADDING_X * 2);
         int cardWidth = Math.min(maxCardWidth, desiredCardWidth);
 
-        int headerHeight = Math.max(safeTitleHeight, showHoverControls ? CONTROL_BUTTON_SIZE : 0);
+        int headerHeight = Math.max(safeTitleHeight, hasControls ? CONTROL_BUTTON_SIZE : 0);
         int bodyGap = (headerHeight > 0 && safeTextHeight > 0) ? TITLE_BODY_GAP : 0;
         int progressSectionHeight = showProgressBar ? (PROGRESS_BAR_GAP + PROGRESS_BAR_HEIGHT) : 0;
         int cardHeight = CARD_PADDING_Y * 2 + headerHeight + bodyGap + safeTextHeight + progressSectionHeight;
@@ -165,7 +191,7 @@ public final class TipLayoutCalculator {
         int maxY = Math.max(minY, safeScreenHeight - DEFAULT_MARGIN - cardHeight);
         y = clamp(y, minY, maxY);
 
-        return buildLayoutResult(x, y, cardWidth, safeTitleHeight, safeTextHeight, showProgressBar, showHoverControls);
+        return buildLayoutResult(x, y, cardWidth, safeTitleHeight, safeTextHeight, showProgressBar, activeControls);
     }
 
     private static LayoutResult buildLayoutResult(
@@ -175,10 +201,11 @@ public final class TipLayoutCalculator {
             int safeTitleHeight,
             int safeTextHeight,
             boolean showProgressBar,
-            boolean showHoverControls
+            List<ControlAction> activeControls
     ) {
-        int controlsRowWidth = showHoverControls ? computeControlsRowWidth() : 0;
-        int headerHeight = Math.max(safeTitleHeight, showHoverControls ? CONTROL_BUTTON_SIZE : 0);
+        boolean hasControls = !activeControls.isEmpty();
+        int controlsRowWidth = computeControlsRowWidth(activeControls.size());
+        int headerHeight = Math.max(safeTitleHeight, hasControls ? CONTROL_BUTTON_SIZE : 0);
         int bodyGap = (headerHeight > 0 && safeTextHeight > 0) ? TITLE_BODY_GAP : 0;
         int progressSectionHeight = showProgressBar ? (PROGRESS_BAR_GAP + PROGRESS_BAR_HEIGHT) : 0;
         int cardHeight = CARD_PADDING_Y * 2 + headerHeight + bodyGap + safeTextHeight + progressSectionHeight;
@@ -199,12 +226,12 @@ public final class TipLayoutCalculator {
                 : new Rect(x + CARD_PADDING_X, y + cardHeight - CARD_PADDING_Y, 0, 0);
 
         Map<ControlAction, Rect> controlRects;
-        if (showHoverControls) {
+        if (hasControls) {
             Map<ControlAction, Rect> map = new EnumMap<>(ControlAction.class);
             int controlY = y + CARD_PADDING_Y + Math.max(0, (headerHeight - CONTROL_BUTTON_SIZE) / 2);
             int startX = x + cardWidth - CARD_PADDING_X - controlsRowWidth;
             int cursorX = Math.max(x + CARD_PADDING_X, startX);
-            for (ControlAction action : ControlAction.values()) {
+            for (ControlAction action : activeControls) {
                 map.put(action, new Rect(cursorX, controlY, CONTROL_BUTTON_SIZE, CONTROL_BUTTON_SIZE));
                 cursorX += CONTROL_BUTTON_SIZE + CONTROL_BUTTON_GAP;
             }
@@ -216,9 +243,11 @@ public final class TipLayoutCalculator {
         return new LayoutResult(cardRect, titleX, titleY, textX, textY, progressBarRect, controlRects);
     }
 
-    private static int computeControlsRowWidth() {
-        return ControlAction.values().length * CONTROL_BUTTON_SIZE
-                + (ControlAction.values().length - 1) * CONTROL_BUTTON_GAP;
+    private static int computeControlsRowWidth(int count) {
+        if (count <= 0) {
+            return 0;
+        }
+        return count * CONTROL_BUTTON_SIZE + (count - 1) * CONTROL_BUTTON_GAP;
     }
 
     private static int computeMaxCardWidth(int screenWidth, float maxWidthPercent) {

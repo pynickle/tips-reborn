@@ -4,6 +4,7 @@ import com.euphony.tips_reborn.TipsReborn;
 import com.euphony.tips_reborn.model.TipCategory;
 import com.euphony.tips_reborn.model.TipDefinition;
 import com.euphony.tips_reborn.model.TipId;
+import com.euphony.tips_reborn.service.TipCategoryRegistry;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -11,8 +12,10 @@ import com.google.gson.JsonPrimitive;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
 
 import java.util.List;
 import java.util.Map;
@@ -20,10 +23,11 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Resolves and caches Minecraft {@link Component} instances for loaded {@link TipDefinition}s
- * so rendering never re-parses JSON every frame.
+ * and {@link TipCategory} names so rendering never re-parses JSON every frame.
  */
 public final class TipComponentResolver {
     private static final Map<TipId, ResolvedTip> CACHE = new ConcurrentHashMap<>();
+    private static final Map<TipId, Component> CATEGORY_NAME_CACHE = new ConcurrentHashMap<>();
     private static final List<String> MODERN_CLICK_VALUE_KEYS = List.of("url", "command", "path", "page");
 
     private TipComponentResolver() {
@@ -44,11 +48,30 @@ public final class TipComponentResolver {
     }
 
     public static int getAccentColor(TipDefinition tip) {
-        return TipCategory.resolve(tip == null ? null : tip.category()).accentColor();
+        return getCategoryAccentColor(tip == null ? null : tip.category());
+    }
+
+    public static int getCategoryAccentColor(TipId categoryId) {
+        return TipCategoryRegistry.INSTANCE.resolve(categoryId).accentColor();
+    }
+
+    /**
+     * Resolves a {@link TipCategory}'s display name with smart fallback so raw translation keys
+     * are never leaked to the UI:
+     * <ol>
+     *   <li>Explicit {@code titleJson} on a registered category</li>
+     *   <li>Registered or derived translation key if present in the active {@link Language}</li>
+     *   <li>Humanized fallback derived from {@code id.path()}</li>
+     * </ol>
+     */
+    public static Component resolveCategoryName(TipId categoryId) {
+        TipId effectiveId = categoryId == null ? TipCategory.GENERAL.id() : categoryId;
+        return CATEGORY_NAME_CACHE.computeIfAbsent(effectiveId, TipComponentResolver::buildCategoryName);
     }
 
     public static void clearCache() {
         CACHE.clear();
+        CATEGORY_NAME_CACHE.clear();
     }
 
     /**
@@ -123,9 +146,26 @@ public final class TipComponentResolver {
         return out;
     }
 
+    private static Component buildCategoryName(TipId categoryId) {
+        TipCategory category = TipCategoryRegistry.INSTANCE.resolve(categoryId);
+        if (category.titleJson() != null) {
+            return parseComponent(category.titleJson(), currentRegistryAccess(), category.id() + " (category title)");
+        }
+        String key = category.translationKey();
+        if (key != null && !key.isBlank() && hasTranslation(key)) {
+            return Component.translatable(key);
+        }
+        return Component.literal(TipCategory.humanizeId(category.id()));
+    }
+
+    private static boolean hasTranslation(String key) {
+        Language language = Language.getInstance();
+        return language != null && language.has(key);
+    }
+
     private static ResolvedTip buildResolvedTip(TipDefinition tip) {
         HolderLookup.Provider provider = currentRegistryAccess();
-        TipCategory category = TipCategory.resolve(tip.category());
+        TipCategory category = TipCategoryRegistry.INSTANCE.resolve(tip.category());
         Component title = tip.titleJson() != null
                 ? parseComponent(tip.titleJson(), provider, tip.id() + " (title)")
                 : defaultTitle(tip.category());
@@ -138,9 +178,18 @@ public final class TipComponentResolver {
             return Component.translatable("tips_reborn.title.default")
                     .withStyle(style -> style.withBold(true).withColor(TipCategory.GENERAL.accentColor()));
         }
-        TipCategory category = TipCategory.resolve(categoryId);
-        return Component.translatable(category.translationKey())
-                .withStyle(style -> style.withBold(true).withColor(category.accentColor()));
+        TipCategory category = TipCategoryRegistry.INSTANCE.resolve(categoryId);
+        Component base = resolveCategoryName(categoryId);
+        return base.copy().withStyle(style -> {
+            Style updated = style;
+            if (!updated.isBold()) {
+                updated = updated.withBold(true);
+            }
+            if (updated.getColor() == null) {
+                updated = updated.withColor(category.accentColor());
+            }
+            return updated;
+        });
     }
 
     private static Component parseComponent(JsonElement json, HolderLookup.Provider provider, String context) {

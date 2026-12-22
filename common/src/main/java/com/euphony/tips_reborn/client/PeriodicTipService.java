@@ -4,6 +4,7 @@ import com.euphony.tips_reborn.config.TipsRebornConfig;
 import com.euphony.tips_reborn.model.ConditionContext;
 import com.euphony.tips_reborn.model.PeriodicTipStyle;
 import com.euphony.tips_reborn.model.TipDefinition;
+import com.euphony.tips_reborn.service.PeriodicMessageFormatter;
 import com.euphony.tips_reborn.service.TipBagScheduler;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -66,14 +67,16 @@ public final class PeriodicTipService {
         if (tip == null) {
             return;
         }
-        presentTip(minecraft, tip, config.periodicStyle);
+        presentTip(minecraft, tip, config);
     }
 
-    private void presentTip(Minecraft minecraft, TipDefinition tip, PeriodicTipStyle style) {
+    private void presentTip(Minecraft minecraft, TipDefinition tip, TipsRebornConfig config) {
         TipComponentResolver.ResolvedTip resolved = TipComponentResolver.resolve(tip);
-        if (style == PeriodicTipStyle.TOAST) {
-            Component toastTitle = Component.translatable("text.tips_reborn.toast.title")
-                    .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+        if (config.periodicStyle == PeriodicTipStyle.TOAST) {
+            Component toastTitle = config.periodicToastUseTipTitle
+                    ? resolved.title()
+                    : Component.translatable("text.tips_reborn.toast.title")
+                            .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
             minecraft.getToasts().addToast(SystemToast.multiline(
                     minecraft,
                     PERIODIC_TOAST_ID,
@@ -81,11 +84,15 @@ public final class PeriodicTipService {
                     resolved.body()
             ));
         } else {
-            MutableComponent message = Component.empty()
-                    .append(Component.translatable("text.tips_reborn.periodic.prefix")
-                            .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
-                    .append(Component.literal(" "))
-                    .append(resolved.body().copy());
+            Component prefix = Component.translatable("text.tips_reborn.periodic.prefix");
+            Component categoryName = TipComponentResolver.resolveCategoryName(tip.category());
+            MutableComponent message = PeriodicMessageFormatter.format(
+                    config.periodicChatFormat,
+                    prefix,
+                    resolved.title(),
+                    resolved.body(),
+                    categoryName
+            );
             minecraft.gui.getChat().addMessage(message);
         }
     }

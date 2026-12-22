@@ -4,7 +4,10 @@ import com.euphony.tips_reborn.TipsReborn;
 import com.euphony.tips_reborn.model.CyclePolicy;
 import com.euphony.tips_reborn.model.PeriodicTipStyle;
 import com.euphony.tips_reborn.model.TipAnchor;
+import com.euphony.tips_reborn.model.TipCategory;
+import com.euphony.tips_reborn.model.TipDefinition;
 import com.euphony.tips_reborn.model.TipId;
+import com.euphony.tips_reborn.model.TipSourceType;
 import com.euphony.tips_reborn.platform.Platform;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -46,6 +49,7 @@ public class TipsRebornConfig {
     public static final int DEFAULT_PERIODIC_INTERVAL_SECONDS = 600;
     public static final int MIN_PERIODIC_INTERVAL_SECONDS = 30;
     public static final int MAX_PERIODIC_INTERVAL_SECONDS = 7200;
+    public static final String DEFAULT_PERIODIC_CHAT_FORMAT = "&6&l[%title%]&r %text%";
 
     private static final Gson GSON = new GsonBuilder()
             .setPrettyPrinting()
@@ -55,6 +59,7 @@ public class TipsRebornConfig {
     private static volatile TipsRebornConfig instance;
 
     public boolean enabled = true;
+    public boolean hideBuiltInTips = false;
     public CyclePolicy cycleMode = CyclePolicy.DYNAMIC;
     public int defaultCycleTimeMs = DEFAULT_CYCLE_TIME_MS;
     public int minCycleTimeMs = DEFAULT_MIN_CYCLE_TIME_MS;
@@ -70,9 +75,10 @@ public class TipsRebornConfig {
     public boolean enableFadeAnimation = true;
     public boolean showProgressBar = true;
     public boolean showHoverControls = true;
+    public boolean showBrowserButton = false;
 
     public boolean showOnLoadingScreens = true;
-    public boolean showOnPauseScreen = true;
+    public boolean showOnPauseScreen = false;
     public boolean showOnDeathScreen = true;
     public boolean showOnSleepingScreen = true;
     public boolean showOnTitleScreen = false;
@@ -80,17 +86,22 @@ public class TipsRebornConfig {
 
     public List<String> screenWhitelist = new ArrayList<>();
     public List<String> screenBlacklist = new ArrayList<>();
-    public Set<String> mutedNamespaces = new LinkedHashSet<>();
+    public Set<String> mutedSources = new LinkedHashSet<>();
+    public Set<String> mutedCategories = new LinkedHashSet<>();
     public Set<String> mutedTips = new LinkedHashSet<>();
 
     public boolean periodicTipsEnabled = false;
     public int periodicIntervalSeconds = DEFAULT_PERIODIC_INTERVAL_SECONDS;
     public PeriodicTipStyle periodicStyle = PeriodicTipStyle.CHAT;
+    public String periodicChatFormat = DEFAULT_PERIODIC_CHAT_FORMAT;
+    public boolean periodicToastUseTipTitle = true;
 
     private static final class PlatformPaths {
         static final Path CONFIG_DIR = Platform.getConfigFolder().resolve(TipsReborn.MOD_ID);
         static final Path CONFIG_FILE = CONFIG_DIR.resolve("config.json");
         static final Path LOCAL_TIPS_DIR = CONFIG_DIR.resolve("tips");
+        static final Path LOCAL_CATEGORIES_FILE = CONFIG_DIR.resolve("categories.json");
+        static final Path LOCAL_CATEGORIES_DIR = CONFIG_DIR.resolve("categories");
     }
 
     /**
@@ -110,6 +121,14 @@ public class TipsRebornConfig {
 
     public static Path getLocalTipsDir() {
         return PlatformPaths.LOCAL_TIPS_DIR;
+    }
+
+    public static Path getLocalCategoriesFile() {
+        return PlatformPaths.LOCAL_CATEGORIES_FILE;
+    }
+
+    public static Path getLocalCategoriesDir() {
+        return PlatformPaths.LOCAL_CATEGORIES_DIR;
     }
 
     public static TipsRebornConfig get() {
@@ -226,7 +245,8 @@ public class TipsRebornConfig {
 
         screenWhitelist = cleanList(screenWhitelist);
         screenBlacklist = cleanList(screenBlacklist);
-        mutedNamespaces = cleanSet(mutedNamespaces);
+        mutedSources = cleanSet(mutedSources);
+        mutedCategories = cleanSet(mutedCategories);
         mutedTips = cleanSet(mutedTips);
 
         periodicIntervalSeconds = clampInt(
@@ -237,22 +257,45 @@ public class TipsRebornConfig {
         if (periodicStyle == null) {
             periodicStyle = PeriodicTipStyle.CHAT;
         }
+        if (periodicChatFormat == null || periodicChatFormat.isBlank()) {
+            periodicChatFormat = DEFAULT_PERIODIC_CHAT_FORMAT;
+        }
         return this;
+    }
+
+    public boolean isMuted(TipDefinition tip) {
+        if (tip == null) {
+            return false;
+        }
+        if (hideBuiltInTips && tip.sourceType() == TipSourceType.BUILT_IN) {
+            return true;
+        }
+        return isSourceMuted(tip.id().namespace())
+                || isCategoryMuted(tip.category())
+                || isTipMuted(tip.id());
     }
 
     public boolean isMuted(TipId tipId) {
         if (tipId == null) {
             return false;
         }
-        return isNamespaceMuted(tipId.namespace()) || isTipMuted(tipId);
+        return isSourceMuted(tipId.namespace()) || isTipMuted(tipId);
     }
 
     public boolean isTipMuted(TipId tipId) {
         return tipId != null && mutedTips != null && mutedTips.contains(tipId.toString());
     }
 
-    public boolean isNamespaceMuted(String namespace) {
-        return namespace != null && mutedNamespaces != null && mutedNamespaces.contains(namespace);
+    public boolean isSourceMuted(String sourceKey) {
+        return sourceKey != null && mutedSources != null && mutedSources.contains(sourceKey);
+    }
+
+    public boolean isCategoryMuted(TipId categoryId) {
+        if (mutedCategories == null || mutedCategories.isEmpty()) {
+            return false;
+        }
+        TipId effective = effectiveCategoryId(categoryId);
+        return mutedCategories.contains(effective.toString());
     }
 
     /**
@@ -275,24 +318,46 @@ public class TipsRebornConfig {
     }
 
     /**
-     * Toggles mute state for an entire namespace.
+     * Toggles mute state for an entire tip source key (namespace).
      *
-     * @return {@code true} if the namespace is now muted, {@code false} if unmuted
+     * @return {@code true} if the source is now muted, {@code false} if unmuted
      */
-    public boolean toggleMuteNamespace(String namespace) {
-        if (namespace == null || namespace.isBlank()) {
+    public boolean toggleMuteSource(String sourceKey) {
+        if (sourceKey == null || sourceKey.isBlank()) {
             return false;
         }
-        if (mutedNamespaces == null) {
-            mutedNamespaces = new LinkedHashSet<>();
+        if (mutedSources == null) {
+            mutedSources = new LinkedHashSet<>();
         }
-        String normalized = namespace.trim();
-        if (mutedNamespaces.contains(normalized)) {
-            mutedNamespaces.remove(normalized);
+        String normalized = sourceKey.trim();
+        if (mutedSources.contains(normalized)) {
+            mutedSources.remove(normalized);
             return false;
         }
-        mutedNamespaces.add(normalized);
+        mutedSources.add(normalized);
         return true;
+    }
+
+    /**
+     * Toggles mute state for a tip category ID (null resolves to {@code tips_reborn:general}).
+     *
+     * @return {@code true} if the category is now muted, {@code false} if unmuted
+     */
+    public boolean toggleMuteCategory(TipId categoryId) {
+        if (mutedCategories == null) {
+            mutedCategories = new LinkedHashSet<>();
+        }
+        String key = effectiveCategoryId(categoryId).toString();
+        if (mutedCategories.contains(key)) {
+            mutedCategories.remove(key);
+            return false;
+        }
+        mutedCategories.add(key);
+        return true;
+    }
+
+    public static TipId effectiveCategoryId(TipId categoryId) {
+        return categoryId == null ? TipCategory.GENERAL.id() : categoryId;
     }
 
     public TipsRebornConfig copy() {

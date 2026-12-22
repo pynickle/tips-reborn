@@ -19,13 +19,13 @@ Full usage guides, JSON schemas, and condition references are available on the *
   - 9-point screen anchor positioning (corners, edge centers, center) with custom X/Y offsets and max width percentage — easily avoid overlapping with loading screen mods.
   - Optional translucent card background, smooth fade transitions, and a subtle cycle progress bar.
 - **Interactive Controls & Clickable Links**:
-  - Hover over a tip to pause cycling and reveal minimal Previous / Pause / Next / Browse controls without blocking underlying screen buttons.
+  - Hover over a tip to pause cycling and reveal minimal Previous / Pause / Next playback controls (plus an optional independent Tip Browser button) without blocking underlying screen buttons.
   - Full support for Minecraft text components, including dynamic `keybind` placeholders and clickable URL links (`click_event`) with vanilla confirmation dialogs.
 - **Expanded Screens & Smart Conditions**:
-  - Enabled by default on loading, connecting, disconnected, progress, generic message, pause, death, and **sleeping** screens — with optional toggles for the title screen, container screens, and global screen allow/deny lists.
+  - Enabled by default on loading, connecting, disconnected, progress, generic message, death, and **sleeping** screens — with optional toggles for the pause menu, title screen, container screens, and global screen allow/deny lists.
   - Rich display conditions: `screens` (semantic IDs, class names, and superclass matching), `mod_loaded`, `biomes`, `dimensions`, `advancements`, `game_mode`, and `in_world` with `any_of` / `all_of` / `none_of`, `#tag`, and `~regex` support.
-- **In-Game Tip Browser**: Search, filter by namespace or category, preview tips live, inspect condition matches, and mute individual tips or entire namespaces in one click — no manual config editing required.
-- **Optional Periodic In-Game Tips**: Disabled by default; optionally show tips periodically in Chat or as a Toast notification while playing.
+- **In-Game Tip Browser & Custom Categories**: Search, filter by source (`Built-in`, `Local / <folder>`, `Pack / <namespace>`) or category, preview tips live, inspect condition status icons, define custom categories with custom names and accent colors, and mute individual tips, categories, or sources in one click — plus a one-click toggle to hide built-in tips.
+- **Optional Periodic In-Game Tips**: Disabled by default; optionally show tips periodically in Chat (with customizable `&`-color templates and `%prefix%` / `%title%` / `%text%` / `%category%` placeholders) or as a Toast notification (using each tip's own title or a generic header) while playing.
 - **Effortless Custom Tips (No Resource Pack Needed)**: Drop single-tip or multi-tip **Tip Bundle** JSON files directly into `config/tips_reborn/tips/` — or ship them in resource packs at `assets/<namespace>/tips_reborn/` — and reload live with `F3 + T`.
 - **Fresh Built-in Tips in 10 Languages**: Original modern Minecraft tips localized in English (`en_us`), Simplified Chinese (`zh_cn`), Traditional Chinese (`zh_tw`), Japanese (`ja_jp`), Korean (`ko_kr`), Russian (`ru_ru`), Spanish (`es_es`), German (`de_de`), French (`fr_fr`), and Brazilian Portuguese (`pt_br`).
 

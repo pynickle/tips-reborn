@@ -1,8 +1,10 @@
 package com.euphony.tips_reborn.service;
 
 import com.euphony.tips_reborn.model.TipAnchor;
+import com.euphony.tips_reborn.service.TipLayoutCalculator.ControlAction;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -75,56 +77,87 @@ class TipLayoutCalculatorTest {
 
         TipLayoutCalculator.LayoutResult layout = TipLayoutCalculator.calculate(
                 1000, 600, TipAnchor.BOTTOM_LEFT, 10, 10, 0.25f,
-                80, 9, 500, 30, true, true
+                80, 9, 500, 30, true, true, true
         );
         assertTrue(layout.cardRect().width() <= 250,
                 "Card width should not exceed 25% of 1000px screen width, got: " + layout.cardRect().width());
     }
 
     @Test
-    void computesHoverControlRectsAndHitTestsAccurately() {
-        TipLayoutCalculator.LayoutResult layout = calc(1000, 600, TipAnchor.BOTTOM_LEFT, 10, 10);
-
-        assertEquals(4, layout.controlRects().size());
-        TipLayoutCalculator.Rect card = layout.cardRect();
-
-        // Point inside card
-        assertTrue(layout.isPointInsideCard(card.x() + 5, card.y() + 5));
-        assertFalse(layout.isPointInsideCard(card.x() - 1, card.y() + 5));
-        assertFalse(layout.isPointInsideCard(card.right() + 1, card.y() + 5));
-
-        // Every control button sits inside card bounds and hit-tests to its own action
-        for (TipLayoutCalculator.ControlAction action : TipLayoutCalculator.ControlAction.values()) {
-            TipLayoutCalculator.Rect btn = layout.controlRects().get(action);
-            assertNotNull(btn);
-            assertTrue(btn.x() >= card.x() && btn.right() <= card.right(), "Button " + action + " must fit horizontally in card");
-            assertTrue(btn.y() >= card.y() && btn.bottom() <= card.bottom(), "Button " + action + " must fit vertically in card");
-
-            double cx = btn.x() + btn.width() / 2.0;
-            double cy = btn.y() + btn.height() / 2.0;
-            assertEquals(Optional.of(action), layout.hitTestControl(cx, cy));
-        }
-
-        // Progress bar sits inside card below text
-        assertTrue(layout.progressBarRect().y() >= layout.textY());
-        assertTrue(layout.progressBarRect().bottom() <= card.bottom());
-
-        // When hover controls disabled, no control buttons are emitted
-        TipLayoutCalculator.LayoutResult noControls = TipLayoutCalculator.calculate(
-                1000, 600, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
-                60, 9, 160, 24, false, false
+    void handlesAllFourCombinationsOfPlaybackAndBrowserControls() {
+        // 1. Both enabled: 4 buttons (PREV, PAUSE, NEXT, BROWSE)
+        assertEquals(
+                List.of(ControlAction.PREV, ControlAction.PAUSE, ControlAction.NEXT, ControlAction.BROWSE),
+                TipLayoutCalculator.resolveActiveControls(true, true)
         );
-        assertTrue(noControls.controlRects().isEmpty());
-        assertEquals(Optional.empty(), noControls.hitTestControl(noControls.cardRect().x() + 5, noControls.cardRect().y() + 5));
+        TipLayoutCalculator.LayoutResult both = TipLayoutCalculator.calculate(
+                1000, 600, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
+                70, 9, 180, 27, true, true, true
+        );
+        assertEquals(4, both.controlRects().size());
+        verifyControlsFitAndHitTest(both);
+        assertEquals(
+                both.cardRect().right() - TipLayoutCalculator.CARD_PADDING_X,
+                both.controlRects().get(ControlAction.BROWSE).right()
+        );
+
+        // 2. Default: Playback only (true, false) -> 3 buttons (PREV, PAUSE, NEXT), zero trailing gap
+        assertEquals(
+                List.of(ControlAction.PREV, ControlAction.PAUSE, ControlAction.NEXT),
+                TipLayoutCalculator.resolveActiveControls(true, false)
+        );
+        TipLayoutCalculator.LayoutResult playbackOnly = TipLayoutCalculator.calculate(
+                1000, 600, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
+                70, 9, 180, 27, true, true, false
+        );
+        assertEquals(3, playbackOnly.controlRects().size());
+        assertFalse(playbackOnly.controlRects().containsKey(ControlAction.BROWSE));
+        verifyControlsFitAndHitTest(playbackOnly);
+        assertEquals(
+                playbackOnly.cardRect().right() - TipLayoutCalculator.CARD_PADDING_X,
+                playbackOnly.controlRects().get(ControlAction.NEXT).right(),
+                "NEXT button should align flush to right padding with zero wasted gap"
+        );
+
+        // 3. Browser button only (false, true) -> 1 button (BROWSE)
+        assertEquals(
+                List.of(ControlAction.BROWSE),
+                TipLayoutCalculator.resolveActiveControls(false, true)
+        );
+        TipLayoutCalculator.LayoutResult browserOnly = TipLayoutCalculator.calculate(
+                1000, 600, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
+                70, 9, 180, 27, true, false, true
+        );
+        assertEquals(1, browserOnly.controlRects().size());
+        assertTrue(browserOnly.controlRects().containsKey(ControlAction.BROWSE));
+        verifyControlsFitAndHitTest(browserOnly);
+        assertEquals(
+                browserOnly.cardRect().right() - TipLayoutCalculator.CARD_PADDING_X,
+                browserOnly.controlRects().get(ControlAction.BROWSE).right()
+        );
+
+        // 4. Both disabled (false, false) -> 0 buttons
+        assertEquals(List.of(), TipLayoutCalculator.resolveActiveControls(false, false));
+        TipLayoutCalculator.LayoutResult none = TipLayoutCalculator.calculate(
+                1000, 600, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
+                60, 9, 160, 24, false, false, false
+        );
+        assertTrue(none.controlRects().isEmpty());
+        assertEquals(Optional.empty(), none.hitTestControl(none.cardRect().x() + 5, none.cardRect().y() + 5));
     }
 
     @Test
     void calculateAtAndMaxTitleWidthMatchSharedGeometry() {
         int maxText = 240;
-        int titleWithoutControls = TipLayoutCalculator.computeMaxTitleWidth(maxText, false);
-        int titleWithControls = TipLayoutCalculator.computeMaxTitleWidth(maxText, true);
-        assertEquals(maxText, titleWithoutControls);
-        assertTrue(titleWithControls < titleWithoutControls);
+        int none = TipLayoutCalculator.computeMaxTitleWidth(maxText, false, false);
+        int browserOnly = TipLayoutCalculator.computeMaxTitleWidth(maxText, false, true);
+        int playbackOnly = TipLayoutCalculator.computeMaxTitleWidth(maxText, true, false);
+        int both = TipLayoutCalculator.computeMaxTitleWidth(maxText, true, true);
+
+        assertEquals(maxText, none);
+        assertTrue(browserOnly < none);
+        assertTrue(playbackOnly < browserOnly);
+        assertTrue(both < playbackOnly);
 
         TipLayoutCalculator.LayoutResult fixed = TipLayoutCalculator.calculateAt(20, 40, 220, 9, 27, true);
         assertEquals(20, fixed.cardRect().x());
@@ -135,10 +168,30 @@ class TipLayoutCalculatorTest {
         assertTrue(fixed.progressBarRect().bottom() <= fixed.cardRect().bottom());
     }
 
+    private static void verifyControlsFitAndHitTest(TipLayoutCalculator.LayoutResult layout) {
+        TipLayoutCalculator.Rect card = layout.cardRect();
+        assertTrue(layout.isPointInsideCard(card.x() + 5, card.y() + 5));
+        assertFalse(layout.isPointInsideCard(card.x() - 1, card.y() + 5));
+
+        for (var entry : layout.controlRects().entrySet()) {
+            ControlAction action = entry.getKey();
+            TipLayoutCalculator.Rect btn = entry.getValue();
+            assertTrue(btn.x() >= card.x() && btn.right() <= card.right(), "Button " + action + " must fit horizontally in card");
+            assertTrue(btn.y() >= card.y() && btn.bottom() <= card.bottom(), "Button " + action + " must fit vertically in card");
+
+            double cx = btn.x() + btn.width() / 2.0;
+            double cy = btn.y() + btn.height() / 2.0;
+            assertEquals(Optional.of(action), layout.hitTestControl(cx, cy));
+        }
+
+        assertTrue(layout.progressBarRect().y() >= layout.textY());
+        assertTrue(layout.progressBarRect().bottom() <= card.bottom());
+    }
+
     private static TipLayoutCalculator.LayoutResult calc(int sw, int sh, TipAnchor anchor, int offX, int offY) {
         return TipLayoutCalculator.calculate(
                 sw, sh, anchor, offX, offY, 0.35f,
-                70, 9, 180, 27, true, true
+                70, 9, 180, 27, true, true, true
         );
     }
 }

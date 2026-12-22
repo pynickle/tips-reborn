@@ -100,10 +100,18 @@ public final class TipRenderer {
             fadeStartMs = nowMs;
         }
 
+        boolean showPlaybackControls = config.showHoverControls;
+        boolean showBrowserButton = config.showBrowserButton;
+        boolean hasAnyControls = showPlaybackControls || showBrowserButton;
+
         Font font = mc.font;
         TipComponentResolver.ResolvedTip resolved = TipComponentResolver.resolve(tip);
         int maxTextWidth = TipLayoutCalculator.computeMaxTextWidth(screen.width, config.maxWidthPercent);
-        int maxTitleWidth = TipLayoutCalculator.computeMaxTitleWidth(maxTextWidth, config.showHoverControls);
+        int maxTitleWidth = TipLayoutCalculator.computeMaxTitleWidth(
+                maxTextWidth,
+                showPlaybackControls,
+                showBrowserButton
+        );
 
         List<FormattedCharSequence> titleLines = font.split(resolved.title(), maxTitleWidth);
         List<FormattedCharSequence> bodyLines = font.split(resolved.body(), maxTextWidth);
@@ -125,19 +133,20 @@ public final class TipRenderer {
                 bodyWidth,
                 bodyHeight,
                 config.showProgressBar,
-                config.showHoverControls
+                showPlaybackControls,
+                showBrowserButton
         );
 
         boolean isHovered = layout.isPointInsideCard(mouseX, mouseY);
         scheduler.setHovered(isHovered);
-        updateHoverAlpha(config, isHovered, deltaMs);
+        updateHoverAlpha(config, hasAnyControls, isHovered, deltaMs);
 
         this.lastScreen = screen;
         this.lastTip = tip;
         this.lastLayout = layout;
         this.lastTitleLines = titleLines;
         this.lastBodyLines = bodyLines;
-        this.lastHoverControlsInteractive = config.showHoverControls && (isHovered || hoverAlpha > 0.1f);
+        this.lastHoverControlsInteractive = hasAnyControls && (isHovered || hoverAlpha > 0.1f);
         this.lastEligible = eligible;
 
         float alpha = computeAlpha(config, nowMs);
@@ -164,7 +173,7 @@ public final class TipRenderer {
                 mouseY
         );
 
-        if (config.showHoverControls && isHovered) {
+        if (hasAnyControls && isHovered) {
             Optional<ControlAction> hoveredControl = layout.hitTestControl(mouseX, mouseY);
             if (hoveredControl.isPresent()) {
                 Component tooltip = TipCardRenderer.getControlTooltip(hoveredControl.get(), scheduler.isPaused());
@@ -257,8 +266,8 @@ public final class TipRenderer {
         }
     }
 
-    private void updateHoverAlpha(TipsRebornConfig config, boolean isHovered, long deltaMs) {
-        if (!config.showHoverControls) {
+    private void updateHoverAlpha(TipsRebornConfig config, boolean hasAnyControls, boolean isHovered, long deltaMs) {
+        if (!hasAnyControls) {
             hoverAlpha = 0.0f;
             return;
         }

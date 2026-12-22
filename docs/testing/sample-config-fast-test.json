@@ -1,5 +1,6 @@
 {
   "enabled": true,
+  "hideBuiltInTips": false,
   "cycleMode": "DYNAMIC",
   "defaultCycleTimeMs": 7000,
   "minCycleTimeMs": 3000,
@@ -13,6 +14,7 @@
   "enableFadeAnimation": true,
   "showProgressBar": true,
   "showHoverControls": true,
+  "showBrowserButton": true,
   "showOnLoadingScreens": true,
   "showOnPauseScreen": true,
   "showOnDeathScreen": true,
@@ -21,9 +23,12 @@
   "showOnContainerScreens": true,
   "screenWhitelist": [],
   "screenBlacklist": [],
-  "mutedNamespaces": [],
+  "mutedSources": [],
+  "mutedCategories": [],
   "mutedTips": [],
-  "periodicTipsEnabled": true,
+  "periodicTipsEnabled": false,
   "periodicIntervalSeconds": 30,
-  "periodicStyle": "CHAT"
+  "periodicStyle": "CHAT",
+  "periodicChatFormat": "&6&l[%title%]&r %text%",
+  "periodicToastUseTipTitle": true
 }

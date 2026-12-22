@@ -105,9 +105,10 @@ $qaRoot = Join-Path $repoRoot 'docs\testing'
 $sampleTipsDir = Join-Path $qaRoot 'sample-local-tips'
 $samplePackDir = Join-Path $qaRoot 'sample-resourcepack'
 $sampleConfigFile = Join-Path $qaRoot 'sample-config-fast-test.json'
+$sampleCategoriesFile = Join-Path $qaRoot 'sample-categories.json'
 $gradlePropsPath = Join-Path $repoRoot 'gradle.properties'
 
-foreach ($requiredPath in @($sampleTipsDir, $samplePackDir, $sampleConfigFile)) {
+foreach ($requiredPath in @($sampleTipsDir, $samplePackDir, $sampleConfigFile, $sampleCategoriesFile)) {
     if (-not (Test-Path -LiteralPath $requiredPath)) {
         throw "Required QA asset not found: $requiredPath"
     }
@@ -128,6 +129,7 @@ $destTipsDir = Join-Path $destDir 'config\tips_reborn\tips'
 $destPackDir = Join-Path $destDir 'resourcepacks\tips_reborn_qa_demo'
 $destConfigDir = Join-Path $destDir 'config\tips_reborn'
 $destConfigFile = Join-Path $destConfigDir 'config.json'
+$destCategoriesFile = Join-Path $destConfigDir 'categories.json'
 
 New-Item -ItemType Directory -Force -Path $destTipsDir, $destPackDir | Out-Null
 
@@ -135,6 +137,9 @@ Write-Host "[QA] Target directory : $destDir"
 
 Copy-TreeContent -SourceDir $sampleTipsDir -DestDir $destTipsDir
 Write-Host "[QA] Local tips synced -> $destTipsDir"
+
+Copy-Item -LiteralPath $sampleCategoriesFile -Destination $destCategoriesFile -Force
+Write-Host "[QA] Custom categories synced -> $destCategoriesFile"
 
 Copy-TreeContent -SourceDir $samplePackDir -DestDir $destPackDir
 Write-Host "[QA] Resource pack synced -> $destPackDir"

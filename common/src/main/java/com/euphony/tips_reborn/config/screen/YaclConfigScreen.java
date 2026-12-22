@@ -69,6 +69,12 @@ public final class YaclConfigScreen {
                                 .binding(defaults.enabled, () -> config.enabled, val -> config.enabled = val)
                                 .controller(TickBoxControllerBuilder::create)
                                 .build())
+                        .option(Option.<Boolean>createBuilder()
+                                .name(t("hideBuiltInTips"))
+                                .description(desc("hideBuiltInTips"))
+                                .binding(defaults.hideBuiltInTips, () -> config.hideBuiltInTips, val -> config.hideBuiltInTips = val)
+                                .controller(TickBoxControllerBuilder::create)
+                                .build())
                         .option(ButtonOption.createBuilder()
                                 .name(t("openBrowser"))
                                 .description(desc("openBrowser"))
@@ -189,6 +195,12 @@ public final class YaclConfigScreen {
                                 .binding(defaults.showHoverControls, () -> config.showHoverControls, val -> config.showHoverControls = val)
                                 .controller(TickBoxControllerBuilder::create)
                                 .build())
+                        .option(Option.<Boolean>createBuilder()
+                                .name(t("showBrowserButton"))
+                                .description(desc("showBrowserButton"))
+                                .binding(defaults.showBrowserButton, () -> config.showBrowserButton, val -> config.showBrowserButton = val)
+                                .controller(TickBoxControllerBuilder::create)
+                                .build())
                         .build())
                 .build();
     }
@@ -258,12 +270,23 @@ public final class YaclConfigScreen {
                         .initial("")
                         .build())
                 .group(ListOption.<String>createBuilder()
-                        .name(t("mutedNamespaces"))
-                        .description(desc("mutedNamespaces"))
+                        .name(t("mutedSources"))
+                        .description(desc("mutedSources"))
                         .binding(
                                 List.of(),
-                                () -> new ArrayList<>(config.mutedNamespaces),
-                                val -> config.mutedNamespaces = new LinkedHashSet<>(val)
+                                () -> new ArrayList<>(config.mutedSources),
+                                val -> config.mutedSources = new LinkedHashSet<>(val)
+                        )
+                        .controller(StringControllerBuilder::create)
+                        .initial("")
+                        .build())
+                .group(ListOption.<String>createBuilder()
+                        .name(t("mutedCategories"))
+                        .description(desc("mutedCategories"))
+                        .binding(
+                                List.of(),
+                                () -> new ArrayList<>(config.mutedCategories),
+                                val -> config.mutedCategories = new LinkedHashSet<>(val)
                         )
                         .controller(StringControllerBuilder::create)
                         .initial("")
@@ -308,6 +331,18 @@ public final class YaclConfigScreen {
                                 .controller(opt -> EnumControllerBuilder.create(opt)
                                         .enumClass(PeriodicTipStyle.class)
                                         .formatValue(val -> t("enum.periodic_style." + val.name().toLowerCase(Locale.ROOT))))
+                                .build())
+                        .option(Option.<String>createBuilder()
+                                .name(t("periodicChatFormat"))
+                                .description(desc("periodicChatFormat"))
+                                .binding(defaults.periodicChatFormat, () -> config.periodicChatFormat, val -> config.periodicChatFormat = val)
+                                .controller(StringControllerBuilder::create)
+                                .build())
+                        .option(Option.<Boolean>createBuilder()
+                                .name(t("periodicToastUseTipTitle"))
+                                .description(desc("periodicToastUseTipTitle"))
+                                .binding(defaults.periodicToastUseTipTitle, () -> config.periodicToastUseTipTitle, val -> config.periodicToastUseTipTitle = val)
+                                .controller(TickBoxControllerBuilder::create)
                                 .build())
                         .build())
                 .build();

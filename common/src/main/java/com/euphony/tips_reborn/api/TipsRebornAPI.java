@@ -1,7 +1,10 @@
 package com.euphony.tips_reborn.api;
 
 import com.euphony.tips_reborn.TipsReborn;
+import com.euphony.tips_reborn.model.TipCategory;
 import com.euphony.tips_reborn.model.TipDefinition;
+import com.euphony.tips_reborn.model.TipId;
+import com.euphony.tips_reborn.service.TipCategoryRegistry;
 import net.minecraft.client.gui.screens.Screen;
 
 import java.util.Collections;
@@ -55,6 +58,15 @@ public final class TipsRebornAPI {
 
     public static Map<String, CustomConditionEvaluator> getCustomConditions() {
         return Collections.unmodifiableMap(CUSTOM_CONDITIONS);
+    }
+
+    public static void registerCategory(TipCategory category) {
+        Objects.requireNonNull(category, "category");
+        TipCategoryRegistry.INSTANCE.registerApiCategory(category);
+    }
+
+    public static Map<TipId, TipCategory> getRegisteredCategories() {
+        return TipCategoryRegistry.INSTANCE.getAll();
     }
 
     public static List<TipDefinition> getLoadedTips() {

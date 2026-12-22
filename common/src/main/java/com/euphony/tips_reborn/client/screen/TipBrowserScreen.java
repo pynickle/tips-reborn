@@ -9,7 +9,9 @@ import com.euphony.tips_reborn.model.ConditionContext;
 import com.euphony.tips_reborn.model.TipCategory;
 import com.euphony.tips_reborn.model.TipDefinition;
 import com.euphony.tips_reborn.model.TipId;
+import com.euphony.tips_reborn.model.TipSourceDescriptor;
 import com.euphony.tips_reborn.service.TipBagScheduler;
+import com.euphony.tips_reborn.service.TipCategoryRegistry;
 import com.euphony.tips_reborn.service.TipLayoutCalculator;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.LayoutResult;
 import net.minecraft.Util;
@@ -22,10 +24,12 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -34,33 +38,64 @@ import java.util.function.Supplier;
 
 /**
  * Pure vanilla two-pane screen for searching, filtering, previewing, inspecting live
- * {@link com.euphony.tips_reborn.model.DisplayConditionSet} status, and muting tips or namespaces.
+ * {@link com.euphony.tips_reborn.model.DisplayConditionSet} status, and muting tips,
+ * categories, or sources.
  */
 public final class TipBrowserScreen extends Screen {
     private static final int TOP_BAR_HEIGHT = 54;
     private static final int BOTTOM_BAR_HEIGHT = 34;
     private static final int PADDING = 10;
-    private static final int METADATA_RESERVE_HEIGHT = 76;
+    private static final int METADATA_RESERVE_HEIGHT = 64;
+    private static final int STATUS_ICON_SIZE = 9;
+
+    // Semantic UI palette
+    private static final int COLOR_LABEL = 0xFF8A93A6;
+    private static final int COLOR_SLASH = 0xFF64748B;
+    private static final int COLOR_SOURCE_BUILT_IN = 0xFFF0C674;
+    private static final int COLOR_SOURCE_LOCAL = 0xFF6EC6FF;
+    private static final int COLOR_SOURCE_LOCAL_SUB = 0xFFC8E9FF;
+    private static final int COLOR_SOURCE_PACK = 0xFFC594F5;
+    private static final int COLOR_SOURCE_PACK_SUB = 0xFFE9D5FF;
+    private static final int COLOR_DURATION_DYNAMIC = 0xFF7CE0B8;
+    private static final int COLOR_DURATION_FIXED = 0xFFF2B866;
+    private static final int COLOR_ID_VALUE = 0xFFB4BCD0;
+
+    private static final int COLOR_STATUS_MUTED = 0xFFE05A5A;
+    private static final int COLOR_STATUS_MUTED_BG = 0x663B161C;
+    private static final int COLOR_STATUS_MATCHES = 0xFF5AB87A;
+    private static final int COLOR_STATUS_MATCHES_BG = 0x66142E1E;
+    private static final int COLOR_STATUS_FILTERED = 0xFFE6B84D;
+    private static final int COLOR_STATUS_FILTERED_BG = 0x66332712;
+
+    private enum TipStatus {
+        MUTED,
+        MATCHES,
+        FILTERED
+    }
+
+    private record ColoredSegment(String text, int color) {
+    }
 
     private final Screen contextScreen;
     private final Supplier<Screen> onCloseScreenSupplier;
 
     private ConditionContext liveContext = ConditionContext.EMPTY;
     private String searchQuery = "";
-    private List<String> availableNamespaces = List.of();
+    private List<TipSourceDescriptor> availableSources = List.of();
     private List<TipId> availableCategories = List.of();
-    private int namespaceIndex = -1; // -1 = all
-    private int categoryIndex = -1;  // -1 = all
+    private int sourceIndex = -1;   // -1 = all
+    private int categoryIndex = -1; // -1 = all
 
     private List<TipDefinition> filteredTips = List.of();
     private TipId selectedTipId;
 
     private EditBox searchBox;
-    private Button namespaceButton;
+    private Button sourceButton;
     private Button categoryButton;
     private TipListWidget tipList;
     private Button muteTipButton;
-    private Button muteNamespaceButton;
+    private Button muteCategoryButton;
+    private Button muteSourceButton;
     private Button reloadButton;
     private Button doneButton;
 
@@ -75,6 +110,7 @@ public final class TipBrowserScreen extends Screen {
     private List<FormattedCharSequence> previewTitleLines = List.of();
     private List<FormattedCharSequence> previewBodyLines = List.of();
 
+    private Component pendingTooltip;
     private Component statusFeedback;
     private long statusFeedbackUntilMs;
 
@@ -103,7 +139,7 @@ public final class TipBrowserScreen extends Screen {
         // Top filter bar
         int filterY = 26;
         int buttonGap = 6;
-        int filterBtnWidth = Math.min(125, Math.max(84, (usableWidth - 110) / 3));
+        int filterBtnWidth = Math.min(135, Math.max(84, (usableWidth - 110) / 3));
         int searchWidth = Math.max(80, usableWidth - filterBtnWidth * 2 - buttonGap * 2);
 
         this.searchBox = new EditBox(
@@ -122,19 +158,19 @@ public final class TipBrowserScreen extends Screen {
         });
         this.addRenderableWidget(this.searchBox);
 
-        int nsBtnX = PADDING + searchWidth + buttonGap;
-        this.namespaceButton = this.addRenderableWidget(Button.builder(
-                        getNamespaceButtonLabel(),
+        int srcBtnX = PADDING + searchWidth + buttonGap;
+        this.sourceButton = this.addRenderableWidget(Button.builder(
+                        getSourceButtonLabel(),
                         btn -> {
-                            cycleNamespace();
-                            btn.setMessage(getNamespaceButtonLabel());
+                            cycleSource();
+                            btn.setMessage(getSourceButtonLabel());
                             refreshFilteredTips();
                         }
                 )
-                .bounds(nsBtnX, filterY, filterBtnWidth, 20)
+                .bounds(srcBtnX, filterY, filterBtnWidth, 20)
                 .build());
 
-        int catBtnX = nsBtnX + filterBtnWidth + buttonGap;
+        int catBtnX = srcBtnX + filterBtnWidth + buttonGap;
         this.categoryButton = this.addRenderableWidget(Button.builder(
                         getCategoryButtonLabel(),
                         btn -> {
@@ -152,21 +188,36 @@ public final class TipBrowserScreen extends Screen {
         this.tipList.setX(PADDING);
         this.addRenderableWidget(this.tipList);
 
-        // Right pane action buttons
+        // Right pane 3-button action row: Mute Tip | Mute Category | Mute Source
         int actionY = this.contentBottom - 26;
-        int halfBtnWidth = Math.max(60, (this.rightPaneWidth - 16 - 6) / 2);
+        int actionAreaWidth = Math.max(90, this.rightPaneWidth - 16);
+        int actionGap = 4;
+        int btnW = Math.max(28, (actionAreaWidth - actionGap * 2) / 3);
+        int lastBtnW = Math.max(28, actionAreaWidth - btnW * 2 - actionGap * 2);
+
+        int btn1X = this.rightPaneX + 8;
+        int btn2X = btn1X + btnW + actionGap;
+        int btn3X = btn2X + btnW + actionGap;
+
         this.muteTipButton = this.addRenderableWidget(Button.builder(
                         Component.translatable("gui.tips_reborn.browser.mute_tip"),
                         btn -> toggleMuteSelectedTip()
                 )
-                .bounds(this.rightPaneX + 8, actionY, halfBtnWidth, 20)
+                .bounds(btn1X, actionY, btnW, 20)
                 .build());
 
-        this.muteNamespaceButton = this.addRenderableWidget(Button.builder(
-                        Component.translatable("gui.tips_reborn.browser.mute_namespace"),
-                        btn -> toggleMuteSelectedNamespace()
+        this.muteCategoryButton = this.addRenderableWidget(Button.builder(
+                        Component.translatable("gui.tips_reborn.browser.mute_category"),
+                        btn -> toggleMuteSelectedCategory()
                 )
-                .bounds(this.rightPaneX + 8 + halfBtnWidth + 6, actionY, halfBtnWidth, 20)
+                .bounds(btn2X, actionY, btnW, 20)
+                .build());
+
+        this.muteSourceButton = this.addRenderableWidget(Button.builder(
+                        Component.translatable("gui.tips_reborn.browser.mute_source"),
+                        btn -> toggleMuteSelectedSource()
+                )
+                .bounds(btn3X, actionY, lastBtnW, 20)
                 .build());
 
         // Bottom bar buttons
@@ -191,12 +242,13 @@ public final class TipBrowserScreen extends Screen {
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.renderBackground(graphics, mouseX, mouseY, partialTick);
-        // Draw right-pane panel and border during background pass so mute buttons render cleanly on top
+        // Draw right-pane panel and border during background pass so action buttons render cleanly on top
         renderRightPaneBackground(graphics);
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        this.pendingTooltip = null;
         super.render(graphics, mouseX, mouseY, partialTick);
 
         // Header title & count
@@ -221,9 +273,14 @@ public final class TipBrowserScreen extends Screen {
         // Right detail / preview pane contents (panel backdrop already drawn in renderBackground)
         renderRightPaneContent(graphics, mouseX, mouseY);
 
-        // Optional reload toast text in bottom bar
+        // Optional reload feedback in bottom bar
         if (this.statusFeedback != null && Util.getMillis() < this.statusFeedbackUntilMs) {
             graphics.drawCenteredString(this.font, this.statusFeedback, this.width / 2, this.height - 20, 0x7EE081);
+        }
+
+        // Render hovered status icon tooltip on top of everything
+        if (this.pendingTooltip != null) {
+            graphics.renderTooltip(this.font, this.pendingTooltip, mouseX, mouseY);
         }
     }
 
@@ -285,23 +342,33 @@ public final class TipBrowserScreen extends Screen {
         }
 
         TipsRebornConfig config = TipsRebornConfig.get();
+        TipComponentResolver.ResolvedTip resolved = TipComponentResolver.resolve(selected);
         int innerX = paneX + 10;
         int innerW = Math.max(60, paneW - 20);
         int cursorY = paneY + 10;
 
-        // "Preview" heading
+        // Right-pane header: tip title + crisp right-aligned 9x9 status icon (with hover tooltip)
+        TipStatus status = computeStatus(selected, config);
+        int statusIconX = innerX + innerW - STATUS_ICON_SIZE;
+        int statusIconY = cursorY;
+        renderStatusIcon(graphics, statusIconX, statusIconY, status);
+        if (isHoveringStatusIcon(mouseX, mouseY, statusIconX, statusIconY)) {
+            this.pendingTooltip = getStatusTooltip(status);
+        }
+
+        int headerTitleMaxW = Math.max(30, innerW - STATUS_ICON_SIZE - 8);
+        String headerTitle = this.font.plainSubstrByWidth(resolved.title().getString(), headerTitleMaxW);
         graphics.drawString(
                 this.font,
-                Component.translatable("gui.tips_reborn.browser.preview"),
+                headerTitle,
                 innerX,
                 cursorY,
-                0xA8B3C7,
+                0xFF000000 | (resolved.accentColor() & 0xFFFFFF),
                 true
         );
         cursorY += 14;
 
         // Live styled tip card preview (clipped cleanly above metadata and action buttons)
-        TipComponentResolver.ResolvedTip resolved = TipComponentResolver.resolve(selected);
         int cardMaxTextW = Math.max(40, innerW - TipLayoutCalculator.CARD_PADDING_X * 2);
         List<FormattedCharSequence> titleLines = this.font.split(resolved.title(), cardMaxTextW);
         List<FormattedCharSequence> bodyLines = this.font.split(resolved.body(), cardMaxTextW);
@@ -317,7 +384,7 @@ public final class TipBrowserScreen extends Screen {
                 bodyH,
                 config.showProgressBar
         );
-        int metaLimitY = this.contentBottom - 32;
+        int metaLimitY = this.contentBottom - 30;
         int maxPreviewBottom = Math.max(cursorY + 20, metaLimitY - METADATA_RESERVE_HEIGHT);
 
         this.previewLayout = preview;
@@ -346,77 +413,174 @@ public final class TipBrowserScreen extends Screen {
 
         cursorY = this.previewClipBottom + 10;
 
-        // Metadata section
-        if (cursorY < metaLimitY) {
-            drawTruncatedLine(graphics, Component.literal(selected.id().toString()), innerX, cursorY, innerW, 0xEAECEF);
+        // Multi-color metadata section
+        // 1. Source
+        if (cursorY + 9 <= metaLimitY) {
+            TipSourceDescriptor source = TipSourceDescriptor.of(selected);
+            List<ColoredSegment> segments = new ArrayList<>(4);
+            segments.add(new ColoredSegment(
+                    Component.translatable("gui.tips_reborn.browser.label.source").getString() + " ",
+                    COLOR_LABEL
+            ));
+            String parentLabel = Component.translatable(source.parentTranslationKey()).getString();
+            switch (source.sourceType()) {
+                case BUILT_IN -> segments.add(new ColoredSegment(parentLabel, COLOR_SOURCE_BUILT_IN));
+                case LOCAL_FILE -> {
+                    segments.add(new ColoredSegment(parentLabel, COLOR_SOURCE_LOCAL));
+                    if (source.hasSubLabel()) {
+                        segments.add(new ColoredSegment(" / ", COLOR_SLASH));
+                        segments.add(new ColoredSegment(source.subLabel(), COLOR_SOURCE_LOCAL_SUB));
+                    }
+                }
+                case RESOURCE_PACK -> {
+                    segments.add(new ColoredSegment(parentLabel, COLOR_SOURCE_PACK));
+                    if (source.hasSubLabel()) {
+                        segments.add(new ColoredSegment(" / ", COLOR_SLASH));
+                        segments.add(new ColoredSegment(source.subLabel(), COLOR_SOURCE_PACK_SUB));
+                    }
+                }
+            }
+            drawColoredSegments(graphics, innerX, cursorY, innerW, segments);
             cursorY += 12;
         }
 
-        if (cursorY < metaLimitY) {
-            Component sourceLine = Component.translatable("gui.tips_reborn.browser.source", formatSource(selected));
-            drawTruncatedLine(graphics, sourceLine, innerX, cursorY, innerW, 0xB8C0D0);
+        // 2. Category (with 5x5 color swatch + category accent color)
+        if (cursorY + 9 <= metaLimitY) {
+            TipCategory category = TipCategoryRegistry.INSTANCE.resolve(selected.category());
+            int catColor = 0xFF000000 | category.accentColor();
+            String labelStr = Component.translatable("gui.tips_reborn.browser.label.category").getString() + " ";
+            String catName = TipComponentResolver.resolveCategoryName(selected.category()).getString();
+
+            int xCursor = innerX;
+            int remaining = innerW;
+            String drawnLabel = this.font.plainSubstrByWidth(labelStr, remaining);
+            graphics.drawString(this.font, drawnLabel, xCursor, cursorY, COLOR_LABEL, false);
+            int labelW = this.font.width(drawnLabel);
+            xCursor += labelW;
+            remaining -= labelW;
+
+            if (remaining >= 10) {
+                graphics.fill(xCursor, cursorY + 2, xCursor + 5, cursorY + 7, catColor);
+                xCursor += 8;
+                remaining -= 8;
+                String drawnCat = this.font.plainSubstrByWidth(catName, remaining);
+                graphics.drawString(this.font, drawnCat, xCursor, cursorY, catColor, false);
+            }
             cursorY += 12;
         }
 
-        if (cursorY < metaLimitY) {
-            TipCategory category = TipCategory.resolve(selected.category());
-            Component catName = Component.translatable(category.translationKey());
-            Component catLine = Component.translatable("gui.tips_reborn.browser.category", catName);
-            drawTruncatedLine(graphics, catLine, innerX, cursorY, innerW, 0xD0D6E2);
-            cursorY += 12;
-        }
-
-        if (cursorY < metaLimitY) {
+        // 3. Duration (mint green for dynamic/global, warm amber for tip fixed cycle_time override)
+        if (cursorY + 9 <= metaLimitY) {
             int durationMs = TipBagScheduler.computeDurationMs(selected, resolved.body().getString(), config);
             String durationStr = String.format(Locale.ROOT, "%.1fs", durationMs / 1000.0f);
-            Component durationLine = Component.translatable("gui.tips_reborn.browser.duration", durationStr);
-            drawTruncatedLine(graphics, durationLine, innerX, cursorY, innerW, 0xD0D6E2);
-            cursorY += 14;
+            int durationColor = selected.cycleTimeMs() != null ? COLOR_DURATION_FIXED : COLOR_DURATION_DYNAMIC;
+            drawColoredSegments(graphics, innerX, cursorY, innerW, List.of(
+                    new ColoredSegment(
+                            Component.translatable("gui.tips_reborn.browser.label.duration").getString() + " ",
+                            COLOR_LABEL
+                    ),
+                    new ColoredSegment(durationStr, durationColor)
+            ));
+            cursorY += 12;
         }
 
-        if (cursorY + 14 <= metaLimitY) {
-            boolean muted = config.isMuted(selected.id());
-            boolean matches = TipManager.INSTANCE.matchesConditions(selected, this.liveContext);
-
-            int pillX = innerX;
-            Component muteBadge = Component.translatable(muted
-                    ? "gui.tips_reborn.browser.status.muted"
-                    : "gui.tips_reborn.browser.status.active");
-            int muteColor = muted ? 0xD65A5A : 0x5AB87A;
-            pillX += drawStatusPill(graphics, muteBadge, pillX, cursorY, muteColor) + 6;
-
-            Component condBadge = Component.translatable(matches
-                    ? "gui.tips_reborn.browser.status.matches"
-                    : "gui.tips_reborn.browser.status.filtered");
-            int condColor = matches ? 0x5CA8E6 : 0xC9974E;
-            drawStatusPill(graphics, condBadge, pillX, cursorY, condColor);
+        // 4. ID (subtle soft gray)
+        if (cursorY + 9 <= metaLimitY) {
+            drawColoredSegments(graphics, innerX, cursorY, innerW, List.of(
+                    new ColoredSegment(
+                            Component.translatable("gui.tips_reborn.browser.label.id").getString() + " ",
+                            COLOR_LABEL
+                    ),
+                    new ColoredSegment(selected.id().toString(), COLOR_ID_VALUE)
+            ));
         }
     }
 
-    private int drawStatusPill(GuiGraphics graphics, Component label, int x, int y, int accentRgb) {
-        int textW = this.font.width(label);
-        int pillW = textW + 10;
-        int pillH = 14;
-        graphics.fill(x, y, x + pillW, y + pillH, 0xCC1E232E);
-        graphics.renderOutline(x, y, pillW, pillH, (0xCC << 24) | accentRgb);
-        graphics.drawString(this.font, label, x + 5, y + 3, 0xFF000000 | accentRgb, false);
-        return pillW;
-    }
-
-    private void drawTruncatedLine(GuiGraphics graphics, Component text, int x, int y, int maxWidth, int color) {
-        String plain = this.font.plainSubstrByWidth(text.getString(), maxWidth);
-        graphics.drawString(this.font, plain, x, y, color, false);
-    }
-
-    private static String formatSource(TipDefinition tip) {
-        String typeLabel = tip.sourceType() != null
-                ? tip.sourceType().name().toLowerCase(Locale.ROOT)
-                : "unknown";
-        String sourceLabel = tip.sourceLabel();
-        if (sourceLabel == null || sourceLabel.isBlank()) {
-            return typeLabel;
+    private void drawColoredSegments(GuiGraphics graphics, int x, int y, int maxWidth, List<ColoredSegment> segments) {
+        int cursorX = x;
+        int remaining = maxWidth;
+        for (ColoredSegment seg : segments) {
+            if (remaining <= 0) {
+                break;
+            }
+            String text = seg.text();
+            if (text == null || text.isEmpty()) {
+                continue;
+            }
+            String clipped = this.font.plainSubstrByWidth(text, remaining);
+            if (clipped.isEmpty()) {
+                break;
+            }
+            graphics.drawString(this.font, clipped, cursorX, y, seg.color(), false);
+            int w = this.font.width(clipped);
+            cursorX += w;
+            remaining -= w;
+            if (clipped.length() < text.length()) {
+                break;
+            }
         }
-        return typeLabel + " (" + sourceLabel + ")";
+    }
+
+    private TipStatus computeStatus(TipDefinition tip, TipsRebornConfig config) {
+        if (config.isMuted(tip)) {
+            return TipStatus.MUTED;
+        }
+        if (TipManager.INSTANCE.matchesConditions(tip, this.liveContext)) {
+            return TipStatus.MATCHES;
+        }
+        return TipStatus.FILTERED;
+    }
+
+    private static Component getStatusTooltip(TipStatus status) {
+        return switch (status) {
+            case MUTED -> Component.translatable("gui.tips_reborn.browser.status.muted");
+            case MATCHES -> Component.translatable("gui.tips_reborn.browser.status.matches");
+            case FILTERED -> Component.translatable("gui.tips_reborn.browser.status.filtered");
+        };
+    }
+
+    private static boolean isHoveringStatusIcon(int mouseX, int mouseY, int iconX, int iconY) {
+        return mouseX >= iconX - 1 && mouseX < iconX + STATUS_ICON_SIZE + 1
+                && mouseY >= iconY - 1 && mouseY < iconY + STATUS_ICON_SIZE + 1;
+    }
+
+    /**
+     * Renders a crisp 9x9 font-independent pixel status badge using {@link GuiGraphics#fill}.
+     */
+    private static void renderStatusIcon(GuiGraphics graphics, int x, int y, TipStatus status) {
+        int bgColor = switch (status) {
+            case MUTED -> COLOR_STATUS_MUTED_BG;
+            case MATCHES -> COLOR_STATUS_MATCHES_BG;
+            case FILTERED -> COLOR_STATUS_FILTERED_BG;
+        };
+        // Rounded 9x9 subtle badge backdrop
+        graphics.fill(x + 1, y, x + 8, y + 9, bgColor);
+        graphics.fill(x, y + 1, x + 9, y + 8, bgColor);
+
+        switch (status) {
+            case MUTED -> {
+                // Crisp 5x5 red X
+                for (int d = 0; d < 5; d++) {
+                    graphics.fill(x + 2 + d, y + 2 + d, x + 3 + d, y + 3 + d, COLOR_STATUS_MUTED);
+                    graphics.fill(x + 6 - d, y + 2 + d, x + 7 - d, y + 3 + d, COLOR_STATUS_MUTED);
+                }
+            }
+            case MATCHES -> {
+                // Crisp green checkmark
+                graphics.fill(x + 1, y + 4, x + 2, y + 6, COLOR_STATUS_MATCHES);
+                graphics.fill(x + 2, y + 5, x + 3, y + 7, COLOR_STATUS_MATCHES);
+                graphics.fill(x + 3, y + 6, x + 4, y + 7, COLOR_STATUS_MATCHES);
+                graphics.fill(x + 4, y + 5, x + 5, y + 7, COLOR_STATUS_MATCHES);
+                graphics.fill(x + 5, y + 4, x + 6, y + 6, COLOR_STATUS_MATCHES);
+                graphics.fill(x + 6, y + 3, x + 7, y + 5, COLOR_STATUS_MATCHES);
+                graphics.fill(x + 7, y + 2, x + 8, y + 4, COLOR_STATUS_MATCHES);
+            }
+            case FILTERED -> {
+                // Crisp amber exclamation mark (!)
+                graphics.fill(x + 4, y + 2, x + 5, y + 6, COLOR_STATUS_FILTERED);
+                graphics.fill(x + 4, y + 7, x + 5, y + 8, COLOR_STATUS_FILTERED);
+            }
+        }
     }
 
     /**
@@ -447,35 +611,37 @@ public final class TipBrowserScreen extends Screen {
     }
 
     private void rebuildFilterOptions() {
-        Set<String> namespaces = new LinkedHashSet<>();
+        Set<TipSourceDescriptor> sources = new LinkedHashSet<>();
         Set<TipId> categories = new LinkedHashSet<>();
         for (TipDefinition tip : TipManager.INSTANCE.getAllTips()) {
-            namespaces.add(tip.id().namespace());
-            if (tip.category() != null) {
-                categories.add(tip.category());
-            }
+            sources.add(TipSourceDescriptor.of(tip));
+            categories.add(TipsRebornConfig.effectiveCategoryId(tip.category()));
         }
-        String currentNs = (namespaceIndex >= 0 && namespaceIndex < availableNamespaces.size())
-                ? availableNamespaces.get(namespaceIndex)
+
+        List<TipSourceDescriptor> sortedSources = new ArrayList<>(sources);
+        sortedSources.sort(Comparator.naturalOrder());
+
+        TipSourceDescriptor currentSource = (sourceIndex >= 0 && sourceIndex < availableSources.size())
+                ? availableSources.get(sourceIndex)
                 : null;
         TipId currentCat = (categoryIndex >= 0 && categoryIndex < availableCategories.size())
                 ? availableCategories.get(categoryIndex)
                 : null;
 
-        this.availableNamespaces = List.copyOf(namespaces);
+        this.availableSources = List.copyOf(sortedSources);
         this.availableCategories = List.copyOf(categories);
-        this.namespaceIndex = currentNs != null ? this.availableNamespaces.indexOf(currentNs) : -1;
+        this.sourceIndex = currentSource != null ? this.availableSources.indexOf(currentSource) : -1;
         this.categoryIndex = currentCat != null ? this.availableCategories.indexOf(currentCat) : -1;
     }
 
-    private void cycleNamespace() {
-        if (availableNamespaces.isEmpty()) {
-            namespaceIndex = -1;
+    private void cycleSource() {
+        if (availableSources.isEmpty()) {
+            sourceIndex = -1;
             return;
         }
-        namespaceIndex++;
-        if (namespaceIndex >= availableNamespaces.size()) {
-            namespaceIndex = -1;
+        sourceIndex++;
+        if (sourceIndex >= availableSources.size()) {
+            sourceIndex = -1;
         }
     }
 
@@ -490,25 +656,30 @@ public final class TipBrowserScreen extends Screen {
         }
     }
 
-    private Component getNamespaceButtonLabel() {
-        if (namespaceIndex < 0 || namespaceIndex >= availableNamespaces.size()) {
-            return Component.translatable("gui.tips_reborn.browser.all_namespaces");
+    private Component getSourceButtonLabel() {
+        if (sourceIndex < 0 || sourceIndex >= availableSources.size()) {
+            return Component.translatable("gui.tips_reborn.browser.all_sources");
         }
-        return Component.literal(availableNamespaces.get(namespaceIndex));
+        TipSourceDescriptor desc = availableSources.get(sourceIndex);
+        MutableComponent label = Component.translatable(desc.parentTranslationKey());
+        if (desc.hasSubLabel()) {
+            label.append(Component.literal(" / ").withStyle(style -> style.withColor(0x94A3B8)));
+            label.append(Component.literal(desc.subLabel()));
+        }
+        return label;
     }
 
     private Component getCategoryButtonLabel() {
         if (categoryIndex < 0 || categoryIndex >= availableCategories.size()) {
             return Component.translatable("gui.tips_reborn.browser.all_categories");
         }
-        TipCategory cat = TipCategory.resolve(availableCategories.get(categoryIndex));
-        return Component.translatable(cat.translationKey());
+        return TipComponentResolver.resolveCategoryName(availableCategories.get(categoryIndex));
     }
 
     private void refreshFilteredTips() {
         String query = this.searchQuery == null ? "" : this.searchQuery.trim().toLowerCase(Locale.ROOT);
-        String nsFilter = (namespaceIndex >= 0 && namespaceIndex < availableNamespaces.size())
-                ? availableNamespaces.get(namespaceIndex)
+        TipSourceDescriptor sourceFilter = (sourceIndex >= 0 && sourceIndex < availableSources.size())
+                ? availableSources.get(sourceIndex)
                 : null;
         TipId catFilter = (categoryIndex >= 0 && categoryIndex < availableCategories.size())
                 ? availableCategories.get(categoryIndex)
@@ -516,10 +687,10 @@ public final class TipBrowserScreen extends Screen {
 
         List<TipDefinition> matched = new ArrayList<>();
         for (TipDefinition tip : TipManager.INSTANCE.getAllTips()) {
-            if (nsFilter != null && !tip.id().namespace().equals(nsFilter)) {
+            if (sourceFilter != null && !sourceFilter.equals(TipSourceDescriptor.of(tip))) {
                 continue;
             }
-            if (catFilter != null && !catFilter.equals(tip.category())) {
+            if (catFilter != null && !catFilter.equals(TipsRebornConfig.effectiveCategoryId(tip.category()))) {
                 continue;
             }
             if (!query.isEmpty()) {
@@ -527,7 +698,13 @@ public final class TipBrowserScreen extends Screen {
                 String hayId = tip.id().toString().toLowerCase(Locale.ROOT);
                 String hayTitle = resolved.title().getString().toLowerCase(Locale.ROOT);
                 String hayBody = resolved.body().getString().toLowerCase(Locale.ROOT);
-                if (!hayId.contains(query) && !hayTitle.contains(query) && !hayBody.contains(query)) {
+                String hayCat = TipComponentResolver.resolveCategoryName(tip.category())
+                        .getString()
+                        .toLowerCase(Locale.ROOT);
+                if (!hayId.contains(query)
+                        && !hayTitle.contains(query)
+                        && !hayBody.contains(query)
+                        && !hayCat.contains(query)) {
                     continue;
                 }
             }
@@ -569,10 +746,12 @@ public final class TipBrowserScreen extends Screen {
     private void updateActionButtons() {
         TipDefinition selected = getSelectedTip();
         boolean hasSelection = selected != null;
+        TipsRebornConfig config = TipsRebornConfig.get();
+
         if (this.muteTipButton != null) {
             this.muteTipButton.active = hasSelection;
             if (hasSelection) {
-                boolean tipMuted = TipsRebornConfig.get().isTipMuted(selected.id());
+                boolean tipMuted = config.isTipMuted(selected.id());
                 this.muteTipButton.setMessage(Component.translatable(tipMuted
                         ? "gui.tips_reborn.browser.unmute_tip"
                         : "gui.tips_reborn.browser.mute_tip"));
@@ -580,15 +759,28 @@ public final class TipBrowserScreen extends Screen {
                 this.muteTipButton.setMessage(Component.translatable("gui.tips_reborn.browser.mute_tip"));
             }
         }
-        if (this.muteNamespaceButton != null) {
-            this.muteNamespaceButton.active = hasSelection;
+
+        if (this.muteCategoryButton != null) {
+            this.muteCategoryButton.active = hasSelection;
             if (hasSelection) {
-                boolean nsMuted = TipsRebornConfig.get().isNamespaceMuted(selected.id().namespace());
-                this.muteNamespaceButton.setMessage(Component.translatable(nsMuted
-                        ? "gui.tips_reborn.browser.unmute_namespace"
-                        : "gui.tips_reborn.browser.mute_namespace"));
+                boolean catMuted = config.isCategoryMuted(selected.category());
+                this.muteCategoryButton.setMessage(Component.translatable(catMuted
+                        ? "gui.tips_reborn.browser.unmute_category"
+                        : "gui.tips_reborn.browser.mute_category"));
             } else {
-                this.muteNamespaceButton.setMessage(Component.translatable("gui.tips_reborn.browser.mute_namespace"));
+                this.muteCategoryButton.setMessage(Component.translatable("gui.tips_reborn.browser.mute_category"));
+            }
+        }
+
+        if (this.muteSourceButton != null) {
+            this.muteSourceButton.active = hasSelection;
+            if (hasSelection) {
+                boolean srcMuted = config.isSourceMuted(selected.id().namespace());
+                this.muteSourceButton.setMessage(Component.translatable(srcMuted
+                        ? "gui.tips_reborn.browser.unmute_source"
+                        : "gui.tips_reborn.browser.mute_source"));
+            } else {
+                this.muteSourceButton.setMessage(Component.translatable("gui.tips_reborn.browser.mute_source"));
             }
         }
     }
@@ -603,12 +795,22 @@ public final class TipBrowserScreen extends Screen {
         updateActionButtons();
     }
 
-    private void toggleMuteSelectedNamespace() {
+    private void toggleMuteSelectedCategory() {
         TipDefinition selected = getSelectedTip();
         if (selected == null) {
             return;
         }
-        TipsRebornConfig.get().toggleMuteNamespace(selected.id().namespace());
+        TipsRebornConfig.get().toggleMuteCategory(selected.category());
+        TipsRebornConfig.save();
+        updateActionButtons();
+    }
+
+    private void toggleMuteSelectedSource() {
+        TipDefinition selected = getSelectedTip();
+        if (selected == null) {
+            return;
+        }
+        TipsRebornConfig.get().toggleMuteSource(selected.id().namespace());
         TipsRebornConfig.save();
         updateActionButtons();
     }
@@ -617,8 +819,8 @@ public final class TipBrowserScreen extends Screen {
         int count = TipManager.INSTANCE.reloadFromClient();
         this.liveContext = TipManager.INSTANCE.buildContext(this.minecraft, this.contextScreen);
         rebuildFilterOptions();
-        if (this.namespaceButton != null) {
-            this.namespaceButton.setMessage(getNamespaceButtonLabel());
+        if (this.sourceButton != null) {
+            this.sourceButton.setMessage(getSourceButtonLabel());
         }
         if (this.categoryButton != null) {
             this.categoryButton.setMessage(getCategoryButtonLabel());
@@ -702,33 +904,28 @@ public final class TipBrowserScreen extends Screen {
         ) {
             TipsRebornConfig config = TipsRebornConfig.get();
             TipComponentResolver.ResolvedTip resolved = TipComponentResolver.resolve(this.tip);
-            boolean muted = config.isMuted(this.tip.id());
-            boolean matches = TipManager.INSTANCE.matchesConditions(this.tip, TipBrowserScreen.this.liveContext);
+            TipStatus status = TipBrowserScreen.this.computeStatus(this.tip, config);
+            boolean muted = status == TipStatus.MUTED;
 
+            // Left 2px category accent bar
             int accent = resolved.accentColor();
             graphics.fill(left, top + 2, left + 2, top + height - 2, (0xFF << 24) | accent);
 
-            // Status pill on top-right
-            Component statusLabel;
-            int statusColor;
-            if (muted) {
-                statusLabel = Component.translatable("gui.tips_reborn.browser.status.muted");
-                statusColor = 0xD65A5A;
-            } else if (matches) {
-                statusLabel = Component.translatable("gui.tips_reborn.browser.status.matches");
-                statusColor = 0x5AB87A;
-            } else {
-                statusLabel = Component.translatable("gui.tips_reborn.browser.status.filtered");
-                statusColor = 0xC9974E;
+            // Right-aligned 9x9 crisp status icon (with hover tooltip inside list bounds)
+            int statusX = left + width - STATUS_ICON_SIZE - 4;
+            int statusY = top + 3;
+            renderStatusIcon(graphics, statusX, statusY, status);
+
+            boolean inListViewport = mouseY >= TipBrowserScreen.this.tipList.getY()
+                    && mouseY < TipBrowserScreen.this.tipList.getBottom();
+            if (inListViewport && isHoveringStatusIcon(mouseX, mouseY, statusX, statusY)) {
+                TipBrowserScreen.this.pendingTooltip = getStatusTooltip(status);
             }
 
-            int statusW = TipBrowserScreen.this.font.width(statusLabel);
-            int statusX = left + width - statusW - 4;
-            graphics.drawString(TipBrowserScreen.this.font, statusLabel, statusX, top + 3, 0xFF000000 | statusColor, false);
-
-            int titleMaxW = Math.max(30, statusX - (left + 6) - 4);
+            // Line 1: tip title
+            int titleMaxW = Math.max(30, statusX - (left + 6) - 6);
             String titleStr = TipBrowserScreen.this.font.plainSubstrByWidth(
-                    resolved.title().getString() + " - " + this.tip.id().path(),
+                    resolved.title().getString(),
                     titleMaxW
             );
             graphics.drawString(
@@ -740,8 +937,12 @@ public final class TipBrowserScreen extends Screen {
                     false
             );
 
+            // Line 2: body preview snippet
             int snippetMaxW = Math.max(30, width - 10);
-            String snippet = TipBrowserScreen.this.font.plainSubstrByWidth(resolved.body().getString(), snippetMaxW);
+            String snippet = TipBrowserScreen.this.font.plainSubstrByWidth(
+                    resolved.body().getString(),
+                    snippetMaxW
+            );
             graphics.drawString(
                     TipBrowserScreen.this.font,
                     snippet,

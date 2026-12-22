@@ -2,8 +2,9 @@
 
 本目录提供一套可复用的手动 QA 测试套件，适用于 `1.21.1` 及后续所有迁移版本（`26.1.2`、`26.2`、`26.4`）：
 
-- `sample-config-fast-test.json`：开启全部 6 类界面、缩短轮播区间（3s–10s）并启用 30s 定时聊天提示的快速测试配置。
-- `sample-local-tips/`：本地提示目录样本（包含 `local:quick_link_test` 链接/按键提示，以及 `qa_demo:*` 条件与时长对比 Bundle）。
+- `sample-config-fast-test.json`：开启全部 6 类界面、开启提示浏览器悬停按钮、缩短轮播区间（3s–10s），预配 30s 定时聊天模板（默认关闭 `periodicTipsEnabled`，测试定时推送时再一键开启）。
+- `sample-categories.json`：示例自定义分类配置（`qa_demo:qa_showcase`，显示名 `QA Showcase`，天蓝色 `#38BDF8`）。
+- `sample-local-tips/`：本地提示目录样本（包含 `local:quick_link_test` 链接/按键提示，以及使用自定义分类 `qa_demo:qa_showcase` 的条件与时长对比 Bundle）。
 - `sample-resourcepack/`：可直接放入 `resourcepacks/` 的示例资源包（`pack_format: 34`，`supported_formats: 34..99`，附中英双语翻译与金色标题）。
 
 ---
@@ -91,13 +92,14 @@ $env:JAVA_HOME = "C:\Users\23304\.jdks\jdk-21.0.12.101-hotspot"
 
 ### 4. 提示浏览器（Tip Browser）
 - [ ] 点击悬停栏 `📖`（或绑定快捷键 `打开提示浏览器`）进入浏览器。
-- [ ] **搜索与筛选**：输入关键字（如 `qa_demo`、`GitHub`、`红石`），并切换「来源/命名空间」与「分类」下拉/循环按钮，确认列表与计数实时更新。
-- [ ] **实时预览与条件状态**：
-  - 选中 `qa_demo:mod_loaded_pass` -> 显示 **当前满足条件**（`Matches Current Conditions`）。
-  - 选中 `qa_demo:mod_loaded_fail` -> 显示 **未满足条件**（`Conditions Not Met`），且不会出现在轮播中。
+- [ ] **搜索与筛选**：输入关键字（如 `qa_demo`、`GitHub`、`红石`），并切换「来源」按钮（`全部来源` → `内置` → `本地` → `本地 / qa_demo` → `资源包 / tips_reborn_demo`）与「分类」按钮（包含自定义分类 `QA Showcase`），确认列表与计数实时更新且无裸露 `tips_reborn` 或翻译键。
+- [ ] **实时预览、状态图标与多色元信息**：
+  - 列表项与右侧标题栏均显示简洁 9×9 状态图标（绿勾 = 当前满足条件、黄叹号 = 未满足条件、红叉 = 已屏蔽），鼠标悬停图标弹出对应文字提示。
+  - 右侧元信息分色清晰：`来源`（内置金色 / 本地天蓝 + 浅青子目录 / 资源包紫罗兰）、`分类`（5×5 色块 + 分类强调色）、`时长`（动态薄荷绿 / 固定 `cycle_time` 琥珀色）、`ID`（柔和灰）。
+  - 选中 `qa_demo:mod_loaded_pass` -> 绿勾（当前满足条件）；选中 `qa_demo:mod_loaded_fail` -> 黄叹号（未满足条件）且不会出现在轮播中。
   - 在创造模式主世界平原/森林中检查 `qa_demo:creative_in_world`、`qa_demo:overworld_forest_or_plains` 为满足，而 `qa_demo:nether_only` 为未满足；执行 `/execute in minecraft:the_nether run tp ~ ~ ~` 后再打开浏览器，`qa_demo:nether_only` 变为满足。
-- [ ] **一键屏蔽**：点击「屏蔽此提示」/「屏蔽命名空间」，确认状态立即切换为「已屏蔽」并持久化写入 `config/tips_reborn/config.json`；再取消屏蔽恢复。
-- [ ] **重新加载**：点击「重新加载」按钮，确认列表刷新且无异常。
+- [ ] **三键屏蔽**：点击「屏蔽提示」/「屏蔽分类」/「屏蔽来源」，确认状态图标立即切换为红叉并持久化写入 `config/tips_reborn/config.json`；再取消屏蔽恢复。
+- [ ] **重新加载**：点击「重新加载」按钮，确认列表与自定义分类同步刷新且无异常。
 
 ### 5. 可选 YACL 配置界面与无 YACL 降级界面
 - [ ] **已安装 YACL**：从 Mod Menu（Fabric）或 Mods -> Config（NeoForge）打开 `Tips Reborn 设置`：
@@ -111,10 +113,10 @@ $env:JAVA_HOME = "C:\Users\23304\.jdks\jdk-21.0.12.101-hotspot"
 - [ ] 确认新文案立刻生效，且日志无报错。
 
 ### 7. 游戏内定时提示（`CHAT` & `TOAST`）
-- [ ] 在单人世界保持**未暂停**状态等待 30 秒（`periodicIntervalSeconds: 30`）：
-  - **`CHAT` 模式**：聊天栏出现 `[提示] <正文>`，确认 `[提示]` 为金色加粗，**正文保持默认样式且未发生金色/加粗漏色**；若抽到带 `click_event` 的提示，点击聊天中的链接同样可用。
-- [ ] 打开 YACL（或编辑 `config.json` 将 `periodicStyle` 改为 `"TOAST"` 后重载/重启），再等 30 秒：
-  - **`TOAST` 模式**：屏幕右上角弹出原版系统弹窗（标题金色加粗 `Tips Reborn` + 多行正文）。
+- [ ] 打开 YACL「定时提示」分类，开启 `启用游戏内定时提示`（fast-test 已预配 `periodicIntervalSeconds: 30`、`periodicChatFormat: "&6&l[%title%]&r %text%"`、`periodicToastUseTipTitle: true`），在单人世界保持**未暂停**状态等待 30 秒：
+  - **`CHAT` 模式**：聊天栏按模板输出（默认 `[<标题>] <正文>`），确认颜色/粗体正确且 `&r` 后正文不漏色；若抽到带 `click_event` 的提示，点击聊天中的链接同样可用。
+- [ ] 在 YACL 中将 `推送方式` 切换为 `弹窗通知`（`TOAST`），再等 30 秒：
+  - **`TOAST` 模式**：屏幕右上角弹出原版系统弹窗（开启「弹窗使用提示标题」时使用提示自身标题，关闭时使用通用 `Tips Reborn` 标题）。
 
 ---
 
