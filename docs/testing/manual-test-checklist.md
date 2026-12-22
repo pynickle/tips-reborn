@@ -8,9 +8,37 @@
 
 ---
 
-## 一、10 秒安装测试套件
+## 一、一条命令启动 QA 测试环境（推荐）
 
-### 方式 A：安装到 Gradle 开发客户端（`fabric/run` 或 `neoforge/run`）
+仓库内置了跨分支（`1.21.1` 及 `26.x`）一键启动脚本 `scripts/qa-run.ps1`，会自动同步本地提示与示例资源包、按 `gradle.properties` 中的 `minecraft_version` 自动切换 `JAVA_HOME`（Java 21 / Java 25），并启动对应加载器的开发客户端：
+
+```powershell
+# 启动 Fabric 开发客户端（默认可省略 fabric）
+.\scripts\qa-run.ps1 fabric
+
+# 启动 NeoForge 开发客户端
+.\scripts\qa-run.ps1 neoforge
+```
+
+常用可选参数：
+
+```powershell
+# 覆盖重置 config.json（默认会保留你在游戏里修改过的配置）
+.\scripts\qa-run.ps1 fabric -ResetConfig
+
+# 仅同步 QA 套件到 fabric\run，不启动游戏
+.\scripts\qa-run.ps1 fabric -NoLaunch
+
+# 直接部署 QA 套件到第三方启动器实例（.minecraft），部署完即退出
+.\scripts\qa-run.ps1 -TargetDir "C:\path\to\.minecraft"
+```
+
+> 启动游戏后，进入 **选项 -> 资源包**，启用 `tips_reborn_qa_demo`（Tips Reborn QA Demo Resource Pack），确认加载无版本不兼容红字警告。
+
+<details>
+<summary>手动复制命令（不使用脚本时的备选方案）</summary>
+
+### 安装到 Gradle 开发客户端（`fabric/run` 或 `neoforge/run`）
 
 在仓库根目录执行（以 `fabric/run` 为例；测试 NeoForge 时把 `$gameDir` 改为 `neoforge\run`）：
 
@@ -35,19 +63,7 @@ $env:JAVA_HOME = "C:\Users\23304\.jdks\jdk-21.0.12.101-hotspot"
 # .\gradlew :fabric:runClient
 ```
 
-### 方式 B：安装到第三方启动器实例（`.minecraft`）
-
-把 `$gameDir` 替换为你的实例目录（例如 `C:\Users\...\instances\mc-1.21.1\.minecraft`）：
-
-```powershell
-$gameDir = "C:\path\to\.minecraft"
-New-Item -ItemType Directory -Force "$gameDir\config\tips_reborn\tips", "$gameDir\resourcepacks\tips_reborn_qa_demo" | Out-Null
-Copy-Item "docs\testing\sample-config-fast-test.json" "$gameDir\config\tips_reborn\config.json" -Force
-Copy-Item "docs\testing\sample-local-tips\*" "$gameDir\config\tips_reborn\tips\" -Recurse -Force
-Copy-Item "docs\testing\sample-resourcepack\*" "$gameDir\resourcepacks\tips_reborn_qa_demo\" -Recurse -Force
-```
-
-> 启动游戏后，进入 **选项 -> 资源包**，启用 `tips_reborn_qa_demo`（Tips Reborn QA Demo Resource Pack），确认加载无版本不兼容红字警告。
+</details>
 
 ---
 
