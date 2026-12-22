@@ -1,0 +1,5 @@
+{
+  "tips_reborn_demo.title.qa_pack": "示例资源包提示",
+  "tip.tips_reborn_demo.exploration.localized_tip": "该提示来自 Tips Reborn QA 示例资源包，使用本地化 translate 键、金色自定义标题与探索分类。",
+  "tip.tips_reborn_demo.exploration.reload_hint": "切换游戏语言或按 F3 + T，可验证资源包提示与翻译能够在不重启的情况下正常热重载。"
+}

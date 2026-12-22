@@ -1,0 +1,151 @@
+{
+  "defaults": {
+    "category": "tips_reborn:mechanics",
+    "weight": 2
+  },
+  "tips": [
+    {
+      "id": "pause_and_sleep_only",
+      "title": {
+        "text": "QA: Pause & Sleep Only",
+        "color": "yellow",
+        "bold": true
+      },
+      "text": "This tip should only appear on the Pause screen or Sleeping screen (minecraft:pause, minecraft:sleeping).",
+      "conditions": {
+        "screens": {
+          "any_of": [
+            "minecraft:pause",
+            "minecraft:sleeping"
+          ]
+        }
+      }
+    },
+    {
+      "id": "no_death_default",
+      "title": {
+        "text": "QA: Default Screens Except Death",
+        "color": "green",
+        "bold": true
+      },
+      "text": "This tip uses screens.none_of=[minecraft:death]. It stays on enabled default screens and must not leak onto non-default screens or appear on the Death screen.",
+      "conditions": {
+        "screens": {
+          "none_of": [
+            "minecraft:death"
+          ]
+        }
+      }
+    },
+    {
+      "id": "mod_loaded_pass",
+      "title": {
+        "text": "QA: Mod Loaded (Pass)",
+        "color": "green",
+        "bold": true
+      },
+      "text": "Condition mod_loaded.any_of=[tips_reborn] matched! This tip should be eligible whenever Tips Reborn is installed.",
+      "conditions": {
+        "mod_loaded": {
+          "any_of": [
+            "tips_reborn"
+          ]
+        }
+      }
+    },
+    {
+      "id": "mod_loaded_fail",
+      "title": {
+        "text": "QA: Mod Loaded (Fail)",
+        "color": "red",
+        "bold": true
+      },
+      "text": "Requires nonexistent_mod_xyz. This tip must never appear on overlays and should show as Conditions Not Met in the Tip Browser.",
+      "conditions": {
+        "mod_loaded": {
+          "any_of": [
+            "nonexistent_mod_xyz"
+          ]
+        }
+      }
+    },
+    {
+      "id": "creative_in_world",
+      "title": {
+        "text": "QA: Creative In-World",
+        "color": "light_purple",
+        "bold": true
+      },
+      "text": "You are currently in a world in Creative mode (in_world=true, game_mode=creative).",
+      "conditions": {
+        "in_world": true,
+        "game_mode": {
+          "any_of": [
+            "creative"
+          ]
+        }
+      }
+    },
+    {
+      "id": "nether_only",
+      "title": {
+        "text": "QA: Nether Dimension Only",
+        "color": "red",
+        "bold": true
+      },
+      "category": "tips_reborn:exploration",
+      "text": "Welcome to the Nether! This tip only matches when dimensions.any_of includes minecraft:the_nether.",
+      "conditions": {
+        "dimensions": {
+          "any_of": [
+            "minecraft:the_nether"
+          ]
+        }
+      }
+    },
+    {
+      "id": "overworld_forest_or_plains",
+      "title": {
+        "text": "QA: Overworld Forest / Plains",
+        "color": "green",
+        "bold": true
+      },
+      "category": "tips_reborn:exploration",
+      "text": "Matched Overworld plus biome tag #minecraft:is_forest or regex ~.*plains.*!",
+      "conditions": {
+        "dimensions": {
+          "any_of": [
+            "minecraft:overworld"
+          ]
+        },
+        "biomes": {
+          "any_of": [
+            "#minecraft:is_forest",
+            "~.*plains.*"
+          ]
+        }
+      }
+    },
+    {
+      "id": "cjk_long_tip",
+      "title": {
+        "text": "QA: Dynamic CJK Long Tip",
+        "color": "gold",
+        "bold": true
+      },
+      "weight": 3,
+      "text": "这是一条用于验证动态阅读时长计算的中英双语长提示：当未指定 cycle_time 时，Tips Reborn 会分别统计中文字符与英文单词数量，并结合阅读倍率将停留时长限制在最短与最长动态区间内（fast-test 配置下应接近 10.0 秒），与下方显式指定 3.5 秒的短提示形成明显对比。"
+    },
+    {
+      "id": "short_fixed_override",
+      "title": {
+        "text": "QA: Explicit 3.5s Override",
+        "color": "aqua",
+        "bold": true
+      },
+      "weight": 3,
+      "cycle_time": 3500,
+      "text": "Short tip with explicit cycle_time: 3500 ms (3.5s)."
+    }
+  ]
+}

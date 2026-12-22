@@ -1,0 +1,25 @@
+{
+  "defaults": {
+    "title": {
+      "translate": "tips_reborn_demo.title.qa_pack",
+      "color": "gold",
+      "bold": true
+    },
+    "category": "tips_reborn:exploration",
+    "weight": 3
+  },
+  "tips": [
+    {
+      "id": "demo_pack/localized_tip",
+      "text": {
+        "translate": "tip.tips_reborn_demo.exploration.localized_tip"
+      }
+    },
+    {
+      "id": "demo_pack/reload_hint",
+      "text": {
+        "translate": "tip.tips_reborn_demo.exploration.reload_hint"
+      }
+    }
+  ]
+}

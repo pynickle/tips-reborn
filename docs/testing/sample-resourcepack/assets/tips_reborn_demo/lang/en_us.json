@@ -1,0 +1,5 @@
+{
+  "tips_reborn_demo.title.qa_pack": "Demo Resource Pack Tip",
+  "tip.tips_reborn_demo.exploration.localized_tip": "Loaded from the Tips Reborn QA Demo resource pack using localized translate keys and a custom gold title.",
+  "tip.tips_reborn_demo.exploration.reload_hint": "Switch languages or press F3 + T to verify resource-pack tips and translations reload cleanly without restarting."
+}
