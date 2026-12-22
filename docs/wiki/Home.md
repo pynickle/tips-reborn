@@ -10,7 +10,7 @@ Welcome to the **Tips Reborn** guide! Tips Reborn is a client-side Minecraft mod
 2. Tips automatically appear on loading, connecting, disconnected, progress, death, and sleeping screens (Pause, Title, and Container screens can be enabled in settings).
 3. **Hover over a tip** on interactive screens to pause cycling and reveal quick playback controls (**Previous**, **Pause/Resume**, **Next**), plus an optional **Tip Browser** shortcut button.
 4. **Configure visually**: Install optional **YetAnotherConfigLib (YACL)** (plus **Mod Menu** on Fabric) to adjust anchor position, offsets, card style, progress bar, reading speed, enabled screens, one-click built-in tip hiding, and periodic in-game tips.
-5. **Mute unwanted tips in one click**: Open the **Tip Browser** (from the keybind, config screen, or optional hover button) to search tips, preview them, and mute individual tips, categories, or sources (or toggle **Hide Built-in Tips** in General settings).
+5. **Mute unwanted tips in one click**: Open the **Tip Browser** (from the keybind, config screen, or optional hover button) to search tips, preview them, and mute individual tips or sources (or toggle **Hide Built-in Tips** in General settings).
 
 ---
 
@@ -166,10 +166,10 @@ Every rule group inside `conditions` supports `any_of`, `all_of`, and `none_of` 
 
 All options can be edited via **YACL** in-game or directly in `config/tips_reborn/config.json`:
 
-- **Layout & Style**: `anchor` (9-point grid: `BOTTOM_LEFT`, `BOTTOM_CENTER`, `BOTTOM_RIGHT`, `TOP_LEFT`, etc.), `offsetX`, `offsetY`, `maxWidthPercent`, `showBackgroundCard`, `enableFadeAnimation`, `showProgressBar`, `showHoverControls` (Previous / Pause / Next, default `true`), `showBrowserButton` (Tip Browser shortcut, default `false`).
+- **Layout & Style**: `anchor` (9-point grid: `BOTTOM_LEFT`, `BOTTOM_CENTER`, `BOTTOM_RIGHT`, `TOP_LEFT`, etc.), `offsetX`, `offsetY`, `maxWidthPercent`, `cardScale` (`0.50`–`1.50`), `textScale` (`0.50`–`1.50`), `avoidScreenWidgets` (default `true`), `minAvoidanceScale` (`0.40`–`1.00`, default `0.65`), `showBackgroundCard`, `enableFadeAnimation`, `showProgressBar`, `showHoverControls` (Previous / Pause / Next, default `true`), `showBrowserButton` (Tip Browser shortcut, default `false`).
 - **Cycle Policy**: `cycleMode` (`DYNAMIC` or `FIXED`), `defaultCycleTimeMs`, `minCycleTimeMs`, `maxCycleTimeMs`, `readingSpeedMultiplier`.
 - **Screens**: Toggle default screens individually (Loading, Death, and Sleeping on by default; Pause, Title, and Container screens opt-in) plus `screenWhitelist` / `screenBlacklist`.
-- **Filtering**: `hideBuiltInTips` (one-click toggle), `mutedSources`, `mutedCategories`, and `mutedTips` (also toggleable from the in-game Tip Browser).
+- **Filtering**: `hideBuiltInTips` (one-click toggle), `mutedSources`, and `mutedTips` (also toggleable from the in-game Tip Browser).
 - **Periodic In-Game Tips**: `periodicTipsEnabled` (default `false`), `periodicIntervalSeconds` (default `600`), `periodicStyle` (`CHAT` or `TOAST`), `periodicChatFormat` (default `"&6&l[%title%]&r %text%"`, supporting `&` color/format codes, `&&`, and `%prefix%`/`%title%`/`%text%`/`%category%`), and `periodicToastUseTipTitle` (default `true`).
 
 ---

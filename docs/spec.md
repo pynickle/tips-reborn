@@ -65,7 +65,8 @@ Built-in tips default to general availability (not locked behind advancement/dim
   - Tip-level `cycle_time` always takes precedence.
 - **Layout & Visuals**:
   - 9-point `Tip Anchor` (`TOP_LEFT`, `TOP_CENTER`, `TOP_RIGHT`, `MIDDLE_LEFT`, `MIDDLE_CENTER`, `MIDDLE_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_CENTER`, `BOTTOM_RIGHT`, default `BOTTOM_LEFT`) + `offsetX` / `offsetY` (default `10`, `10`), clamped safely inside viewport.
-  - Configurable `maxWidthPercent` (default `0.35f`, clamped `0.15f`–`0.90f`).
+  - Configurable `maxWidthPercent` (default `0.35f`, clamped `0.15f`–`0.90f`), independent `cardScale` (default `1.0f`, clamped `0.50f`–`1.50f`) and `textScale` (default `1.0f`, clamped `0.50f`–`1.50f`).
+  - Lightweight widget avoidance (`avoidScreenWidgets`, default `true`; `minAvoidanceScale`, default `0.65f`, clamped `0.40f`–`1.00f`): shrinks the card at the user's exact anchor down to `minAvoidanceScale` to avoid overlapping visible screen widgets, hiding the tip if it still overlaps.
   - Optional translucent background card (`showBackgroundCard`, default `true`), smooth fade transition (`enableFadeAnimation`, default `true`), and subtle cycle progress bar (`showProgressBar`, default `true`).
 
 ## 5. Screens, Interaction & Periodic In-Game Tips
@@ -84,9 +85,9 @@ Built-in tips default to general availability (not locked behind advancement/dim
 
 ## 6. Configuration, Tip Browser & Java API
 
-- **Config Persistence**: Atomic Gson write (`config/tips_reborn/config.json`) with `normalize()` clamping and defaults, including one-click `hideBuiltInTips` and `mutedSources` / `mutedCategories` / `mutedTips`.
+- **Config Persistence**: Atomic Gson write (`config/tips_reborn/config.json`) with `normalize()` clamping and defaults, including one-click `hideBuiltInTips` and `mutedSources` / `mutedTips`.
 - **Optional YACL Config UI**: Accessible via Mod Menu (Fabric) and `IConfigScreenFactory` (NeoForge), with a button to open the Tip Browser; graceful fallback screen when YACL is absent (offering direct button to open native Tip Browser + link to YACL).
-- **Native Tip Browser Screen**: Works without YACL. Provides search box, clean hierarchical Source (`Built-in`, `Local`, `Local / <subfolder>`, `Pack / <namespace>`) & Category filters, live styled tip preview, crisp pixel-drawn status icons with hover tooltips, color-coded metadata rows, and one-click mute/unmute for individual tips, categories, or sources (persisting immediately to config).
+- **Native Tip Browser Screen**: Works without YACL. Provides search box, clean hierarchical Source (`Built-in`, `Local`, `Local / <subfolder>`, `Pack / <namespace>`) & Category filters, live styled tip preview, crisp pixel-drawn status icons with hover tooltips, color-coded metadata rows (with wrapped long IDs), and one-click mute/unmute for individual tips or sources (persisting immediately to config).
 - **Lightweight Java API (`com.euphony.tips_reborn.api`)**:
   - Register custom default screens, custom condition types, custom categories, query loaded tips, and subscribe to reload events.
 
@@ -102,8 +103,8 @@ Built-in tips default to general availability (not locked behind advancement/dim
 1. `TipParserTest`: Single tip, Tip Bundle inheritance, ID generation, malformed file isolation.
 2. `DisplayConditionEvaluatorTest`: `any_of`/`all_of`/`none_of`, exact/namespace/`#tag`/`~regex`, screen superclass matching, `mod_loaded`, `in_world`, `game_mode`, `biomes`, `dimensions`, `advancements`.
 3. `TipBagSchedulerTest`: Weighted shuffle-bag without replacement, no immediate repeat on reshuffle, manual next/prev, pause/resume, dynamic CJK & word-count Cycle Policy clamping.
-4. `TipLayoutCalculatorTest`: All 9 anchors, offsets, viewport clamping, button/hover hit-testing across all 4 playback/browser control combinations.
-5. `TipsRebornConfigTest`: Atomic JSON round-trip, normalization/clamping, `hideBuiltInTips`, and muting tips, categories & sources.
+4. `TipLayoutCalculatorTest`: All 9 anchors, offsets, viewport clamping, independent `cardScale`/`textScale`, widget avoidance scaling & hiding, and button/hover hit-testing across all 4 playback/browser control combinations.
+5. `TipsRebornConfigTest`: Atomic JSON round-trip, normalization/clamping, `hideBuiltInTips`, and muting tips & sources.
 6. `PeriodicMessageFormatterTest`: `&` color/formatting codes, `&&` escaping, `%prefix%`/`%title%`/`%text%`/`%category%` substitution, and `ClickEvent` preservation.
 7. `TipCategoryParserTest`: Single-category, bundle array, and object map JSON parsing, color parsing, ID humanization, registry precedence, and hierarchical `TipSourceDescriptor` display.
 8. `BuiltInResourcesValidationTest`: Validates every built-in tip/bundle JSON parses cleanly and all 10 language files have valid JSON and 100% key parity with `en_us.json` and all built-in tip translation keys.

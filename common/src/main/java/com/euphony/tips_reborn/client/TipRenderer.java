@@ -9,16 +9,20 @@ import com.euphony.tips_reborn.service.TipBagScheduler;
 import com.euphony.tips_reborn.service.TipLayoutCalculator;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.ControlAction;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.LayoutResult;
+import com.euphony.tips_reborn.service.TipLayoutCalculator.Rect;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -106,9 +110,19 @@ public final class TipRenderer {
 
         Font font = mc.font;
         TipComponentResolver.ResolvedTip resolved = TipComponentResolver.resolve(tip);
-        int maxTextWidth = TipLayoutCalculator.computeMaxTextWidth(screen.width, config.maxWidthPercent);
+        float cardScale = TipLayoutCalculator.sanitizeScale(config.cardScale);
+        float textScale = TipLayoutCalculator.sanitizeScale(config.textScale);
+        int maxTextWidth = TipLayoutCalculator.computeMaxTextWidth(
+                screen.width,
+                config.maxWidthPercent,
+                cardScale,
+                textScale
+        );
         int maxTitleWidth = TipLayoutCalculator.computeMaxTitleWidth(
-                maxTextWidth,
+                screen.width,
+                config.maxWidthPercent,
+                cardScale,
+                textScale,
                 showPlaybackControls,
                 showBrowserButton
         );
@@ -121,21 +135,32 @@ public final class TipRenderer {
         int bodyWidth = TipCardRenderer.measureMaxLineWidth(font, bodyLines);
         int bodyHeight = bodyLines.size() * font.lineHeight;
 
-        LayoutResult layout = TipLayoutCalculator.calculate(
+        List<Rect> obstacles = config.avoidScreenWidgets ? collectWidgetObstacles(screen) : List.of();
+
+        Optional<LayoutResult> layoutOpt = TipLayoutCalculator.calculateAvoidingObstacles(
                 screen.width,
                 screen.height,
                 config.anchor,
                 config.offsetX,
                 config.offsetY,
                 config.maxWidthPercent,
+                cardScale,
+                textScale,
                 titleWidth,
                 titleHeight,
                 bodyWidth,
                 bodyHeight,
                 config.showProgressBar,
                 showPlaybackControls,
-                showBrowserButton
+                showBrowserButton,
+                config.minAvoidanceScale,
+                obstacles
         );
+        if (layoutOpt.isEmpty()) {
+            clearHitState();
+            return;
+        }
+        LayoutResult layout = layoutOpt.get();
 
         boolean isHovered = layout.isPointInsideCard(mouseX, mouseY);
         scheduler.setHovered(isHovered);
@@ -303,6 +328,30 @@ public final class TipRenderer {
             }
         }
         return alpha;
+    }
+
+    private static List<Rect> collectWidgetObstacles(Screen screen) {
+        List<? extends GuiEventListener> children = screen.children();
+        if (children == null || children.isEmpty()) {
+            return List.of();
+        }
+        float backdropThresholdW = screen.width * 0.85f;
+        float backdropThresholdH = screen.height * 0.85f;
+        List<Rect> obstacles = new ArrayList<>();
+        for (GuiEventListener child : children) {
+            if (child instanceof AbstractWidget widget
+                    && widget.visible
+                    && widget.getWidth() > 0
+                    && widget.getHeight() > 0) {
+                int w = widget.getWidth();
+                int h = widget.getHeight();
+                if (w >= backdropThresholdW && h >= backdropThresholdH) {
+                    continue;
+                }
+                obstacles.add(new Rect(widget.getX(), widget.getY(), w, h));
+            }
+        }
+        return obstacles;
     }
 
     private void clearHitState() {

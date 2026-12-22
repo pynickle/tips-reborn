@@ -38,8 +38,8 @@ import java.util.function.Supplier;
 
 /**
  * Pure vanilla two-pane screen for searching, filtering, previewing, inspecting live
- * {@link com.euphony.tips_reborn.model.DisplayConditionSet} status, and muting tips,
- * categories, or sources.
+ * {@link com.euphony.tips_reborn.model.DisplayConditionSet} status, and muting tips
+ * or sources.
  */
 public final class TipBrowserScreen extends Screen {
     private static final int TOP_BAR_HEIGHT = 54;
@@ -94,7 +94,6 @@ public final class TipBrowserScreen extends Screen {
     private Button categoryButton;
     private TipListWidget tipList;
     private Button muteTipButton;
-    private Button muteCategoryButton;
     private Button muteSourceButton;
     private Button reloadButton;
     private Button doneButton;
@@ -188,16 +187,15 @@ public final class TipBrowserScreen extends Screen {
         this.tipList.setX(PADDING);
         this.addRenderableWidget(this.tipList);
 
-        // Right pane 3-button action row: Mute Tip | Mute Category | Mute Source
+        // Right pane 2-button action row: Mute Tip | Mute Source
         int actionY = this.contentBottom - 26;
         int actionAreaWidth = Math.max(90, this.rightPaneWidth - 16);
-        int actionGap = 4;
-        int btnW = Math.max(28, (actionAreaWidth - actionGap * 2) / 3);
-        int lastBtnW = Math.max(28, actionAreaWidth - btnW * 2 - actionGap * 2);
+        int actionGap = 6;
+        int btnW = Math.max(40, (actionAreaWidth - actionGap) / 2);
+        int rightBtnW = Math.max(40, actionAreaWidth - btnW - actionGap);
 
         int btn1X = this.rightPaneX + 8;
         int btn2X = btn1X + btnW + actionGap;
-        int btn3X = btn2X + btnW + actionGap;
 
         this.muteTipButton = this.addRenderableWidget(Button.builder(
                         Component.translatable("gui.tips_reborn.browser.mute_tip"),
@@ -206,18 +204,11 @@ public final class TipBrowserScreen extends Screen {
                 .bounds(btn1X, actionY, btnW, 20)
                 .build());
 
-        this.muteCategoryButton = this.addRenderableWidget(Button.builder(
-                        Component.translatable("gui.tips_reborn.browser.mute_category"),
-                        btn -> toggleMuteSelectedCategory()
-                )
-                .bounds(btn2X, actionY, btnW, 20)
-                .build());
-
         this.muteSourceButton = this.addRenderableWidget(Button.builder(
                         Component.translatable("gui.tips_reborn.browser.mute_source"),
                         btn -> toggleMuteSelectedSource()
                 )
-                .bounds(btn3X, actionY, lastBtnW, 20)
+                .bounds(btn2X, actionY, rightBtnW, 20)
                 .build());
 
         // Bottom bar buttons
@@ -368,6 +359,23 @@ public final class TipBrowserScreen extends Screen {
         );
         cursorY += 14;
 
+        // Pre-wrap ID metadata so the preview scissor area shrinks cleanly when long IDs wrap
+        String idLabel = Component.translatable("gui.tips_reborn.browser.label.id").getString() + " ";
+        int idLabelW = this.font.width(idLabel);
+        boolean inlineIdValue = innerW - idLabelW >= 48;
+        int idValueX = inlineIdValue ? innerX + idLabelW : innerX;
+        int availableIdValueWidth = Math.max(24, inlineIdValue ? (innerW - idLabelW) : innerW);
+        List<FormattedCharSequence> idLines = this.font.split(
+                Component.literal(selected.id().toString()),
+                availableIdValueWidth
+        );
+        int idLineStep = this.font.lineHeight + 1;
+        int idLineCount = Math.max(1, idLines.size()) + (inlineIdValue ? 0 : 1);
+        int dynamicMetaReserve = Math.max(
+                METADATA_RESERVE_HEIGHT,
+                10 + 12 * 3 + idLineCount * idLineStep + 4
+        );
+
         // Live styled tip card preview (clipped cleanly above metadata and action buttons)
         int cardMaxTextW = Math.max(40, innerW - TipLayoutCalculator.CARD_PADDING_X * 2);
         List<FormattedCharSequence> titleLines = this.font.split(resolved.title(), cardMaxTextW);
@@ -385,7 +393,7 @@ public final class TipBrowserScreen extends Screen {
                 config.showProgressBar
         );
         int metaLimitY = this.contentBottom - 30;
-        int maxPreviewBottom = Math.max(cursorY + 20, metaLimitY - METADATA_RESERVE_HEIGHT);
+        int maxPreviewBottom = Math.max(cursorY + 20, metaLimitY - dynamicMetaReserve);
 
         this.previewLayout = preview;
         this.previewClipBottom = Math.min(preview.cardRect().bottom(), maxPreviewBottom);
@@ -484,15 +492,19 @@ public final class TipBrowserScreen extends Screen {
             cursorY += 12;
         }
 
-        // 4. ID (subtle soft gray)
-        if (cursorY + 9 <= metaLimitY) {
-            drawColoredSegments(graphics, innerX, cursorY, innerW, List.of(
-                    new ColoredSegment(
-                            Component.translatable("gui.tips_reborn.browser.label.id").getString() + " ",
-                            COLOR_LABEL
-                    ),
-                    new ColoredSegment(selected.id().toString(), COLOR_ID_VALUE)
-            ));
+        // 4. ID (wrapped cleanly so long IDs never clip past the right pane border)
+        if (cursorY + this.font.lineHeight <= metaLimitY) {
+            graphics.drawString(this.font, idLabel, innerX, cursorY, COLOR_LABEL, false);
+            if (!inlineIdValue) {
+                cursorY += idLineStep;
+            }
+            for (FormattedCharSequence idLine : idLines) {
+                if (cursorY + this.font.lineHeight > metaLimitY) {
+                    break;
+                }
+                graphics.drawString(this.font, idLine, idValueX, cursorY, COLOR_ID_VALUE, false);
+                cursorY += idLineStep;
+            }
         }
     }
 
@@ -760,18 +772,6 @@ public final class TipBrowserScreen extends Screen {
             }
         }
 
-        if (this.muteCategoryButton != null) {
-            this.muteCategoryButton.active = hasSelection;
-            if (hasSelection) {
-                boolean catMuted = config.isCategoryMuted(selected.category());
-                this.muteCategoryButton.setMessage(Component.translatable(catMuted
-                        ? "gui.tips_reborn.browser.unmute_category"
-                        : "gui.tips_reborn.browser.mute_category"));
-            } else {
-                this.muteCategoryButton.setMessage(Component.translatable("gui.tips_reborn.browser.mute_category"));
-            }
-        }
-
         if (this.muteSourceButton != null) {
             this.muteSourceButton.active = hasSelection;
             if (hasSelection) {
@@ -791,16 +791,6 @@ public final class TipBrowserScreen extends Screen {
             return;
         }
         TipsRebornConfig.get().toggleMuteTip(selected.id());
-        TipsRebornConfig.save();
-        updateActionButtons();
-    }
-
-    private void toggleMuteSelectedCategory() {
-        TipDefinition selected = getSelectedTip();
-        if (selected == null) {
-            return;
-        }
-        TipsRebornConfig.get().toggleMuteCategory(selected.category());
         TipsRebornConfig.save();
         updateActionButtons();
     }

@@ -37,6 +37,10 @@ class TipsRebornConfigTest {
         assertEquals(10, first.offsetX);
         assertEquals(10, first.offsetY);
         assertEquals(0.35f, first.maxWidthPercent, 0.0001f);
+        assertEquals(1.0f, first.cardScale, 0.0001f);
+        assertEquals(1.0f, first.textScale, 0.0001f);
+        assertTrue(first.avoidScreenWidgets);
+        assertEquals(0.65f, first.minAvoidanceScale, 0.0001f);
         assertTrue(first.showBackgroundCard);
         assertTrue(first.enableFadeAnimation);
         assertTrue(first.showProgressBar);
@@ -57,13 +61,11 @@ class TipsRebornConfigTest {
         first.screenWhitelist.add("minecraft:title");
         first.screenBlacklist.add("minecraft:pause");
         first.mutedSources.add("modpack");
-        first.mutedCategories.add("tips_reborn:combat");
         first.mutedTips.add("tips_reborn:combat/shield");
 
         assertTrue(second.screenWhitelist.isEmpty());
         assertTrue(second.screenBlacklist.isEmpty());
         assertTrue(second.mutedSources.isEmpty());
-        assertTrue(second.mutedCategories.isEmpty());
         assertTrue(second.mutedTips.isEmpty());
     }
 
@@ -81,11 +83,13 @@ class TipsRebornConfigTest {
         config.offsetX = -999;
         config.offsetY = 999;
         config.maxWidthPercent = 0.05f;
+        config.cardScale = 0.10f;
+        config.textScale = Float.NaN;
+        config.minAvoidanceScale = 0.10f;
         config.periodicIntervalSeconds = 5;
         config.screenWhitelist = null;
         config.screenBlacklist = null;
         config.mutedSources = null;
-        config.mutedCategories = null;
         config.mutedTips = null;
 
         config.normalize();
@@ -101,11 +105,13 @@ class TipsRebornConfigTest {
         assertEquals(-500, config.offsetX);
         assertEquals(500, config.offsetY);
         assertEquals(0.15f, config.maxWidthPercent, 0.0001f);
+        assertEquals(TipsRebornConfig.MIN_SCALE, config.cardScale, 0.0001f);
+        assertEquals(TipsRebornConfig.DEFAULT_TEXT_SCALE, config.textScale, 0.0001f);
+        assertEquals(TipsRebornConfig.MIN_AVOIDANCE_SCALE_LOWER, config.minAvoidanceScale, 0.0001f);
         assertEquals(30, config.periodicIntervalSeconds);
         assertNotNull(config.screenWhitelist);
         assertNotNull(config.screenBlacklist);
         assertNotNull(config.mutedSources);
-        assertNotNull(config.mutedCategories);
         assertNotNull(config.mutedTips);
     }
 
@@ -117,6 +123,9 @@ class TipsRebornConfigTest {
         config.maxCycleTimeMs = 90000;
         config.readingSpeedMultiplier = Float.POSITIVE_INFINITY;
         config.maxWidthPercent = 1.5f;
+        config.cardScale = 2.5f;
+        config.textScale = 2.5f;
+        config.minAvoidanceScale = 1.5f;
         config.periodicIntervalSeconds = 99999;
 
         config.normalize();
@@ -126,7 +135,16 @@ class TipsRebornConfigTest {
         assertEquals(60000, config.maxCycleTimeMs);
         assertEquals(1.0f, config.readingSpeedMultiplier);
         assertEquals(0.90f, config.maxWidthPercent, 0.0001f);
+        assertEquals(TipsRebornConfig.MAX_SCALE, config.cardScale, 0.0001f);
+        assertEquals(TipsRebornConfig.MAX_SCALE, config.textScale, 0.0001f);
+        assertEquals(TipsRebornConfig.MIN_AVOIDANCE_SCALE_UPPER, config.minAvoidanceScale, 0.0001f);
         assertEquals(7200, config.periodicIntervalSeconds);
+
+        config.cardScale = Float.NEGATIVE_INFINITY;
+        config.minAvoidanceScale = Float.NaN;
+        config.normalize();
+        assertEquals(TipsRebornConfig.DEFAULT_CARD_SCALE, config.cardScale, 0.0001f);
+        assertEquals(TipsRebornConfig.DEFAULT_MIN_AVOIDANCE_SCALE, config.minAvoidanceScale, 0.0001f);
     }
 
     @Test
@@ -144,13 +162,16 @@ class TipsRebornConfigTest {
         original.offsetX = 24;
         original.offsetY = -12;
         original.maxWidthPercent = 0.45f;
+        original.cardScale = 0.85f;
+        original.textScale = 1.20f;
+        original.avoidScreenWidgets = false;
+        original.minAvoidanceScale = 0.55f;
         original.showHoverControls = false;
         original.showBrowserButton = true;
         original.showOnTitleScreen = true;
         original.showOnPauseScreen = true;
         original.screenWhitelist.add("com.example.CustomScreen");
         original.mutedSources.add("modpack");
-        original.mutedCategories.add("tips_reborn:combat");
         original.mutedTips.add("tips_reborn:general/sample");
         original.periodicTipsEnabled = true;
         original.periodicIntervalSeconds = 300;
@@ -175,13 +196,16 @@ class TipsRebornConfigTest {
         assertEquals(24, loaded.offsetX);
         assertEquals(-12, loaded.offsetY);
         assertEquals(0.45f, loaded.maxWidthPercent, 0.0001f);
+        assertEquals(0.85f, loaded.cardScale, 0.0001f);
+        assertEquals(1.20f, loaded.textScale, 0.0001f);
+        assertFalse(loaded.avoidScreenWidgets);
+        assertEquals(0.55f, loaded.minAvoidanceScale, 0.0001f);
         assertFalse(loaded.showHoverControls);
         assertTrue(loaded.showBrowserButton);
         assertTrue(loaded.showOnTitleScreen);
         assertTrue(loaded.showOnPauseScreen);
         assertEquals(List.of("com.example.CustomScreen"), loaded.screenWhitelist);
         assertEquals(Set.of("modpack"), loaded.mutedSources);
-        assertEquals(Set.of("tips_reborn:combat"), loaded.mutedCategories);
         assertEquals(Set.of("tips_reborn:general/sample"), loaded.mutedTips);
         assertTrue(loaded.periodicTipsEnabled);
         assertEquals(300, loaded.periodicIntervalSeconds);
@@ -200,7 +224,7 @@ class TipsRebornConfigTest {
     }
 
     @Test
-    void muteAndToggleHelpersHandleTipsSourcesCategoriesAndHideBuiltIn() {
+    void muteAndToggleHelpersHandleTipsSourcesAndHideBuiltIn() {
         TipsRebornConfig config = new TipsRebornConfig();
         TipDefinition builtInCombat = tip("tips_reborn", "combat/shield", TipCategory.COMBAT.id(), TipSourceType.BUILT_IN);
         TipDefinition builtInGeneral = tip("tips_reborn", "general/basic", null, TipSourceType.BUILT_IN);
@@ -230,24 +254,10 @@ class TipsRebornConfigTest {
         assertFalse(config.toggleMuteSource("qa_demo"));
         assertFalse(config.isMuted(localCustom));
 
-        // Mute category (including null -> tips_reborn:general)
-        assertTrue(config.toggleMuteCategory(TipCategory.COMBAT.id()));
-        assertTrue(config.isMuted(builtInCombat));
-        assertFalse(config.isMuted(builtInGeneral));
-        assertFalse(config.toggleMuteCategory(TipCategory.COMBAT.id()));
-
-        assertTrue(config.toggleMuteCategory(null));
-        assertTrue(config.isCategoryMuted(TipCategory.GENERAL.id()));
-        assertTrue(config.isMuted(builtInGeneral));
-        assertFalse(config.toggleMuteCategory(TipCategory.GENERAL.id()));
-        assertFalse(config.isMuted(builtInGeneral));
-
         TipsRebornConfig snap1 = TipsRebornConfig.defaultSnapshot();
         TipsRebornConfig snap2 = TipsRebornConfig.defaultSnapshot();
         snap1.mutedTips.add("tips_reborn:combat/shield");
-        snap1.mutedCategories.add("tips_reborn:combat");
         assertTrue(snap2.mutedTips.isEmpty());
-        assertTrue(snap2.mutedCategories.isEmpty());
     }
 
     private static TipDefinition tip(String ns, String path, TipId category, TipSourceType sourceType) {

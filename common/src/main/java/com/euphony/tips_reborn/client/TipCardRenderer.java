@@ -42,56 +42,85 @@ public final class TipCardRenderer {
     ) {
         float clampedAlpha = clampUnit(alpha);
         Rect card = layout.cardRect();
+        float renderScale = layout.renderScale();
+        float textScale = layout.textScale();
+        int localW = layout.localCardWidth();
+        int localH = layout.localCardHeight();
         int accent = accentRgb & 0xFFFFFF;
+
+        graphics.pose().pushPose();
+        graphics.pose().translate(card.x(), card.y(), 0.0f);
+        if (Math.abs(renderScale - 1.0f) > 1e-4f) {
+            graphics.pose().scale(renderScale, renderScale, 1.0f);
+        }
 
         if (showBackgroundCard) {
             int bgColor = withAlpha(0x12141A, Math.round(0xCC * clampedAlpha));
             int borderColor = withAlpha(0x363D4E, Math.round(0xAA * clampedAlpha));
             int accentBarColor = withAlpha(accent, Math.round(0xEE * clampedAlpha));
 
-            graphics.fill(card.x(), card.y(), card.right(), card.bottom(), bgColor);
-            graphics.renderOutline(card.x(), card.y(), card.width(), card.height(), borderColor);
+            graphics.fill(0, 0, localW, localH, bgColor);
+            graphics.renderOutline(0, 0, localW, localH, borderColor);
             // 2px left category accent bar
-            graphics.fill(card.x(), card.y(), card.x() + 2, card.bottom(), accentBarColor);
+            graphics.fill(0, 0, 2, localH, accentBarColor);
         }
 
         int textAlpha = Math.max(8, Math.round(0xFF * clampedAlpha));
         int titleDefaultColor = withAlpha(accent, textAlpha);
         int bodyDefaultColor = withAlpha(0xEAECEF, textAlpha);
 
-        int yCursor = layout.titleY();
-        for (FormattedCharSequence line : titleLines) {
-            graphics.drawString(font, line, layout.titleX(), yCursor, titleDefaultColor, true);
-            yCursor += font.lineHeight;
+        if (titleLines != null && !titleLines.isEmpty()) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(layout.localTitleX(), layout.localTitleY(), 0.0f);
+            if (Math.abs(textScale - 1.0f) > 1e-4f) {
+                graphics.pose().scale(textScale, textScale, 1.0f);
+            }
+            int yCursor = 0;
+            for (FormattedCharSequence line : titleLines) {
+                graphics.drawString(font, line, 0, yCursor, titleDefaultColor, true);
+                yCursor += font.lineHeight;
+            }
+            graphics.pose().popPose();
         }
 
-        yCursor = layout.textY();
-        for (FormattedCharSequence line : bodyLines) {
-            graphics.drawString(font, line, layout.textX(), yCursor, bodyDefaultColor, true);
-            yCursor += font.lineHeight;
+        if (bodyLines != null && !bodyLines.isEmpty()) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(layout.localTextX(), layout.localTextY(), 0.0f);
+            if (Math.abs(textScale - 1.0f) > 1e-4f) {
+                graphics.pose().scale(textScale, textScale, 1.0f);
+            }
+            int yCursor = 0;
+            for (FormattedCharSequence line : bodyLines) {
+                graphics.drawString(font, line, 0, yCursor, bodyDefaultColor, true);
+                yCursor += font.lineHeight;
+            }
+            graphics.pose().popPose();
         }
 
-        if (showProgressBar && layout.progressBarRect().width() > 0 && layout.progressBarRect().height() > 0) {
-            Rect bar = layout.progressBarRect();
+        Rect localBar = layout.localProgressBarRect();
+        if (showProgressBar && localBar.width() > 0 && localBar.height() > 0) {
             int trackColor = withAlpha(0x232834, Math.round(0x99 * clampedAlpha));
             int fillColor = withAlpha(accent, Math.round(0xDD * clampedAlpha));
-            graphics.fill(bar.x(), bar.y(), bar.right(), bar.bottom(), trackColor);
+            graphics.fill(localBar.x(), localBar.y(), localBar.right(), localBar.bottom(), trackColor);
             float remainingFraction = 1.0f - clampUnit(progress);
-            int fillWidth = Math.round(bar.width() * remainingFraction);
+            int fillWidth = Math.round(localBar.width() * remainingFraction);
             if (fillWidth > 0) {
-                graphics.fill(bar.x(), bar.y(), bar.x() + fillWidth, bar.bottom(), fillColor);
+                graphics.fill(localBar.x(), localBar.y(), localBar.x() + fillWidth, localBar.bottom(), fillColor);
             }
         }
 
         float effectiveControlsAlpha = clampUnit(controlsAlpha) * clampedAlpha;
-        if (effectiveControlsAlpha > 0.02f && !layout.controlRects().isEmpty()) {
-            for (Map.Entry<ControlAction, Rect> entry : layout.controlRects().entrySet()) {
+        if (effectiveControlsAlpha > 0.02f && !layout.localControlRects().isEmpty()) {
+            for (Map.Entry<ControlAction, Rect> entry : layout.localControlRects().entrySet()) {
                 ControlAction action = entry.getKey();
-                Rect rect = entry.getValue();
-                boolean hovered = rect.contains(mouseX, mouseY);
-                renderControlButton(graphics, action, rect, hovered, paused, accent, effectiveControlsAlpha);
+                Rect localRect = entry.getValue();
+                Rect screenRect = layout.controlRects().get(action);
+                boolean hovered = screenRect != null && screenRect.contains(mouseX, mouseY);
+                renderControlButton(graphics, action, localRect, hovered, paused, accent, effectiveControlsAlpha);
             }
         }
+
+        graphics.pose().popPose();
     }
 
     public static Style findClickedStyle(
@@ -105,11 +134,21 @@ public final class TipCardRenderer {
         if (font == null || layout == null) {
             return null;
         }
-        Style clicked = findClickedStyle(font, titleLines, layout.titleX(), layout.titleY(), mouseX, mouseY);
+        Style clicked = findClickedStyleAtLocal(
+                font,
+                titleLines,
+                layout.toTitleLocalX(mouseX),
+                layout.toTitleLocalY(mouseY)
+        );
         if (clicked != null) {
             return clicked;
         }
-        return findClickedStyle(font, bodyLines, layout.textX(), layout.textY(), mouseX, mouseY);
+        return findClickedStyleAtLocal(
+                font,
+                bodyLines,
+                layout.toBodyLocalX(mouseX),
+                layout.toBodyLocalY(mouseY)
+        );
     }
 
     public static Style findClickedStyle(
@@ -120,14 +159,23 @@ public final class TipCardRenderer {
             double mouseX,
             double mouseY
     ) {
-        if (font == null || lines == null || lines.isEmpty() || mouseX < startX || mouseY < startY) {
+        return findClickedStyleAtLocal(font, lines, mouseX - startX, mouseY - startY);
+    }
+
+    private static Style findClickedStyleAtLocal(
+            Font font,
+            List<FormattedCharSequence> lines,
+            double textLocalX,
+            double textLocalY
+    ) {
+        if (font == null || lines == null || lines.isEmpty() || textLocalX < 0.0 || textLocalY < 0.0) {
             return null;
         }
-        int lineIndex = (int) Math.floor((mouseY - startY) / font.lineHeight);
+        int lineIndex = (int) Math.floor(textLocalY / font.lineHeight);
         if (lineIndex < 0 || lineIndex >= lines.size()) {
             return null;
         }
-        int relX = (int) Math.floor(mouseX - startX);
+        int relX = (int) Math.floor(textLocalX);
         return font.getSplitter().componentStyleAtWidth(lines.get(lineIndex), relX);
     }
 

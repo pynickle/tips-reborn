@@ -46,6 +46,15 @@ public class TipsRebornConfig {
     public static final float MIN_MAX_WIDTH_PERCENT = 0.15f;
     public static final float MAX_MAX_WIDTH_PERCENT = 0.90f;
 
+    public static final float DEFAULT_CARD_SCALE = 1.0f;
+    public static final float DEFAULT_TEXT_SCALE = 1.0f;
+    public static final float MIN_SCALE = 0.50f;
+    public static final float MAX_SCALE = 1.50f;
+
+    public static final float DEFAULT_MIN_AVOIDANCE_SCALE = 0.65f;
+    public static final float MIN_AVOIDANCE_SCALE_LOWER = 0.40f;
+    public static final float MIN_AVOIDANCE_SCALE_UPPER = 1.00f;
+
     public static final int DEFAULT_PERIODIC_INTERVAL_SECONDS = 600;
     public static final int MIN_PERIODIC_INTERVAL_SECONDS = 30;
     public static final int MAX_PERIODIC_INTERVAL_SECONDS = 7200;
@@ -70,6 +79,10 @@ public class TipsRebornConfig {
     public int offsetX = DEFAULT_OFFSET_X;
     public int offsetY = DEFAULT_OFFSET_Y;
     public float maxWidthPercent = DEFAULT_MAX_WIDTH_PERCENT;
+    public float cardScale = DEFAULT_CARD_SCALE;
+    public float textScale = DEFAULT_TEXT_SCALE;
+    public boolean avoidScreenWidgets = true;
+    public float minAvoidanceScale = DEFAULT_MIN_AVOIDANCE_SCALE;
 
     public boolean showBackgroundCard = true;
     public boolean enableFadeAnimation = true;
@@ -87,7 +100,6 @@ public class TipsRebornConfig {
     public List<String> screenWhitelist = new ArrayList<>();
     public List<String> screenBlacklist = new ArrayList<>();
     public Set<String> mutedSources = new LinkedHashSet<>();
-    public Set<String> mutedCategories = new LinkedHashSet<>();
     public Set<String> mutedTips = new LinkedHashSet<>();
 
     public boolean periodicTipsEnabled = false;
@@ -243,10 +255,31 @@ public class TipsRebornConfig {
             maxWidthPercent = clampFloat(maxWidthPercent, MIN_MAX_WIDTH_PERCENT, MAX_MAX_WIDTH_PERCENT);
         }
 
+        if (!Float.isFinite(cardScale)) {
+            cardScale = DEFAULT_CARD_SCALE;
+        } else {
+            cardScale = clampFloat(cardScale, MIN_SCALE, MAX_SCALE);
+        }
+
+        if (!Float.isFinite(textScale)) {
+            textScale = DEFAULT_TEXT_SCALE;
+        } else {
+            textScale = clampFloat(textScale, MIN_SCALE, MAX_SCALE);
+        }
+
+        if (!Float.isFinite(minAvoidanceScale)) {
+            minAvoidanceScale = DEFAULT_MIN_AVOIDANCE_SCALE;
+        } else {
+            minAvoidanceScale = clampFloat(
+                    minAvoidanceScale,
+                    MIN_AVOIDANCE_SCALE_LOWER,
+                    MIN_AVOIDANCE_SCALE_UPPER
+            );
+        }
+
         screenWhitelist = cleanList(screenWhitelist);
         screenBlacklist = cleanList(screenBlacklist);
         mutedSources = cleanSet(mutedSources);
-        mutedCategories = cleanSet(mutedCategories);
         mutedTips = cleanSet(mutedTips);
 
         periodicIntervalSeconds = clampInt(
@@ -271,7 +304,6 @@ public class TipsRebornConfig {
             return true;
         }
         return isSourceMuted(tip.id().namespace())
-                || isCategoryMuted(tip.category())
                 || isTipMuted(tip.id());
     }
 
@@ -288,14 +320,6 @@ public class TipsRebornConfig {
 
     public boolean isSourceMuted(String sourceKey) {
         return sourceKey != null && mutedSources != null && mutedSources.contains(sourceKey);
-    }
-
-    public boolean isCategoryMuted(TipId categoryId) {
-        if (mutedCategories == null || mutedCategories.isEmpty()) {
-            return false;
-        }
-        TipId effective = effectiveCategoryId(categoryId);
-        return mutedCategories.contains(effective.toString());
     }
 
     /**
@@ -335,24 +359,6 @@ public class TipsRebornConfig {
             return false;
         }
         mutedSources.add(normalized);
-        return true;
-    }
-
-    /**
-     * Toggles mute state for a tip category ID (null resolves to {@code tips_reborn:general}).
-     *
-     * @return {@code true} if the category is now muted, {@code false} if unmuted
-     */
-    public boolean toggleMuteCategory(TipId categoryId) {
-        if (mutedCategories == null) {
-            mutedCategories = new LinkedHashSet<>();
-        }
-        String key = effectiveCategoryId(categoryId).toString();
-        if (mutedCategories.contains(key)) {
-            mutedCategories.remove(key);
-            return false;
-        }
-        mutedCategories.add(key);
         return true;
     }
 

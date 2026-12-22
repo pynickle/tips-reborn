@@ -2,6 +2,8 @@ package com.euphony.tips_reborn.service;
 
 import com.euphony.tips_reborn.model.TipAnchor;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.ControlAction;
+import com.euphony.tips_reborn.service.TipLayoutCalculator.LayoutResult;
+import com.euphony.tips_reborn.service.TipLayoutCalculator.Rect;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -166,6 +168,147 @@ class TipLayoutCalculatorTest {
         assertTrue(fixed.controlRects().isEmpty());
         assertTrue(fixed.progressBarRect().width() > 0);
         assertTrue(fixed.progressBarRect().bottom() <= fixed.cardRect().bottom());
+    }
+
+    @Test
+    void independentCardScaleAndTextScalePreserveAccurateGeometryAndHitTesting() {
+        int wrapAt1x = TipLayoutCalculator.computeMaxTextWidth(1000, 0.35f, 1.0f, 1.0f);
+        int wrapAt125Text = TipLayoutCalculator.computeMaxTextWidth(1000, 0.35f, 1.0f, 1.25f);
+        int wrapAt075Text = TipLayoutCalculator.computeMaxTextWidth(1000, 0.35f, 1.0f, 0.75f);
+        assertTrue(wrapAt125Text < wrapAt1x, "Larger textScale must wrap text narrower in raw font units");
+        assertTrue(wrapAt075Text > wrapAt1x, "Smaller textScale allows wider raw font lines inside the card");
+
+        LayoutResult base = TipLayoutCalculator.calculate(
+                1000, 600, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
+                1.0f, 1.0f, 60, 9, 160, 27, true, true, true
+        );
+        LayoutResult largerCard = TipLayoutCalculator.calculate(
+                1000, 600, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
+                1.25f, 1.0f, 60, 9, 160, 27, true, true, true
+        );
+        LayoutResult largerText = TipLayoutCalculator.calculate(
+                1000, 600, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
+                1.0f, 1.25f, 60, 9, 160, 27, true, true, true
+        );
+        LayoutResult combined = TipLayoutCalculator.calculate(
+                1000, 600, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
+                0.80f, 1.25f, 60, 9, 160, 27, true, true, true
+        );
+
+        // Card scale multiplies screen-space card size while keeping local card size identical
+        assertEquals(base.localCardWidth(), largerCard.localCardWidth());
+        assertEquals(base.localCardHeight(), largerCard.localCardHeight());
+        assertEquals((int) Math.ceil(base.localCardWidth() * 1.25f), largerCard.cardRect().width());
+        assertEquals((int) Math.ceil(base.localCardHeight() * 1.25f), largerCard.cardRect().height());
+        assertEquals(1.25f, largerCard.renderScale(), 0.0001f);
+        assertEquals(1.0f, largerCard.textScale(), 0.0001f);
+
+        // Text scale expands local card dimensions while keeping outer renderScale at 1.0f
+        assertTrue(largerText.localCardWidth() > base.localCardWidth());
+        assertTrue(largerText.localCardHeight() > base.localCardHeight());
+        assertEquals(1.0f, largerText.renderScale(), 0.0001f);
+        assertEquals(1.25f, largerText.textScale(), 0.0001f);
+
+        // Control button hit-testing works accurately at every combination of cardScale & textScale
+        verifyControlsFitAndHitTest(largerCard);
+        verifyControlsFitAndHitTest(largerText);
+        verifyControlsFitAndHitTest(combined);
+
+        // Inverse coordinate transforms map screen coordinates back into exact raw text-local units
+        double sampleTextX = 42.0;
+        double sampleTextY = 13.5;
+        double screenX = combined.cardRect().x()
+                + (combined.localTextX() + sampleTextX * combined.textScale()) * combined.renderScale();
+        double screenY = combined.cardRect().y()
+                + (combined.localTextY() + sampleTextY * combined.textScale()) * combined.renderScale();
+        assertEquals(sampleTextX, combined.toBodyLocalX(screenX), 0.001);
+        assertEquals(sampleTextY, combined.toBodyLocalY(screenY), 0.001);
+    }
+
+    @Test
+    void shrinksAtPreferredAnchorToAvoidPauseScreenButtonsCleanly() {
+        // Realistic 480x270 high-GUI-scale PauseScreen with Mod Menu button stack centered at x=138..342, y=76..210
+        List<Rect> pauseButtons = List.of(
+                new Rect(138, 76, 204, 20),  // Back to Game
+                new Rect(138, 100, 98, 20),  // Advancements
+                new Rect(244, 100, 98, 20),  // Statistics
+                new Rect(138, 124, 98, 20),  // Send Feedback
+                new Rect(244, 124, 98, 20),  // Report Bugs
+                new Rect(138, 148, 98, 20),  // Options...
+                new Rect(244, 148, 98, 20),  // Open to LAN
+                new Rect(138, 172, 204, 20), // Mods (Mod Menu)
+                new Rect(138, 190, 204, 20)  // Save and Quit
+        );
+
+        // Without avoidance (empty obstacles -> avoidScreenWidgets = false): exact unshifted placement overlaps Pause buttons
+        LayoutResult unshifted = TipLayoutCalculator.calculateAvoidingObstacles(
+                480, 270, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
+                1.0f, 1.0f, 60, 9, 152, 45, true, true, false,
+                0.65f, List.of()
+        ).orElseThrow();
+        assertEquals(10, unshifted.cardRect().x());
+        assertEquals(1.0f, unshifted.renderScale(), 0.0001f);
+        assertTrue(
+                pauseButtons.stream().anyMatch(btn -> unshifted.cardRect().intersects(btn)),
+                "Baseline unshifted layout should overlap the PauseScreen button stack at 480x270"
+        );
+
+        // With avoidance enabled: shrinks at BOTTOM_LEFT so ZERO Pause buttons intersect (with 4px clearance)
+        Optional<LayoutResult> avoidedOpt = TipLayoutCalculator.calculateAvoidingObstacles(
+                480, 270, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
+                1.0f, 1.0f, 60, 9, 152, 45, true, true, false,
+                0.65f, pauseButtons
+        );
+        assertTrue(avoidedOpt.isPresent(), "Expected shrunken tip card to fit cleanly at BOTTOM_LEFT");
+        LayoutResult avoided = avoidedOpt.get();
+        assertEquals(10, avoided.cardRect().x(), "Must remain at user's chosen BOTTOM_LEFT anchor");
+        assertEquals(270 - avoided.cardRect().height() - 10, avoided.cardRect().y());
+        assertTrue(avoided.renderScale() < 1.0f && avoided.renderScale() >= 0.65f,
+                "Expected renderScale in [0.65, 1.0), got: " + avoided.renderScale());
+        for (Rect btn : pauseButtons) {
+            assertFalse(avoided.cardRect().intersects(btn), "Card must not overlap button " + btn);
+            assertFalse(
+                    avoided.cardRect().intersects(btn.expand(TipLayoutCalculator.OBSTACLE_CLEARANCE)),
+                    "Card must maintain " + TipLayoutCalculator.OBSTACLE_CLEARANCE + "px clearance from " + btn
+            );
+        }
+        verifyControlsFitAndHitTest(avoided);
+    }
+
+    @Test
+    void respectsCustomMinAvoidanceScaleAndHidesWhenStillOverlapping() {
+        // Button at x=120..360, y=150..250 leaves only x=10..116 (width <= 106px) at BOTTOM_LEFT
+        // Card local width is 168px: 106 / 168 = 0.631 -> needs scale <= 0.60f to fit!
+        List<Rect> obstacles = List.of(new Rect(120, 150, 240, 100));
+
+        // With default minAvoidanceScale = 0.65f: still overlaps -> returns Optional.empty() (hidden, no corner jump!)
+        Optional<LayoutResult> hiddenAt065 = TipLayoutCalculator.calculateAvoidingObstacles(
+                480, 270, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
+                1.0f, 1.0f, 60, 9, 152, 36, true, true, false,
+                0.65f, obstacles
+        );
+        assertTrue(hiddenAt065.isEmpty(), "Must hide tip (Optional.empty) instead of overlapping or jumping corners");
+
+        // Lowering minAvoidanceScale to 0.50f allows shrinking to 0.60f and fitting cleanly at BOTTOM_LEFT
+        Optional<LayoutResult> fitsAt050 = TipLayoutCalculator.calculateAvoidingObstacles(
+                480, 270, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
+                1.0f, 1.0f, 60, 9, 152, 36, true, true, false,
+                0.50f, obstacles
+        );
+        assertTrue(fitsAt050.isPresent(), "Expected card to fit when minAvoidanceScale is lowered to 0.50f");
+        LayoutResult fitted = fitsAt050.get();
+        assertEquals(10, fitted.cardRect().x());
+        assertEquals(0.60f, fitted.renderScale(), 0.001f);
+        assertFalse(fitted.cardRect().intersects(obstacles.get(0).expand(TipLayoutCalculator.OBSTACLE_CLEARANCE)));
+
+        // Direct obstacle covering the anchor corner completely -> always returns Optional.empty() even at 0.40f
+        List<Rect> cornerBlocker = List.of(new Rect(0, 200, 200, 70));
+        Optional<LayoutResult> blocked = TipLayoutCalculator.calculateAvoidingObstacles(
+                480, 270, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
+                1.0f, 1.0f, 60, 9, 152, 36, true, true, false,
+                0.40f, cornerBlocker
+        );
+        assertTrue(blocked.isEmpty(), "Corner-covering widget must hide tip rather than jump to another corner");
     }
 
     private static void verifyControlsFitAndHitTest(TipLayoutCalculator.LayoutResult layout) {

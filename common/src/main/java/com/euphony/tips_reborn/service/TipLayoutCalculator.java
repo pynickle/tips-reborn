@@ -20,6 +20,8 @@ public final class TipLayoutCalculator {
     public static final int CONTROL_BUTTON_SIZE = 12;
     public static final int CONTROL_BUTTON_GAP = 3;
     public static final int HEADER_CONTROLS_GAP = 6;
+    public static final int OBSTACLE_CLEARANCE = 4;
+    public static final float AVOIDANCE_SCALE_STEP = 0.05f;
 
     private static final int MIN_CARD_WIDTH = 80;
     private static final int MIN_TEXT_WIDTH = 40;
@@ -36,10 +38,29 @@ public final class TipLayoutCalculator {
             return y + height;
         }
 
+        public boolean isEmpty() {
+            return width <= 0 || height <= 0;
+        }
+
         public boolean contains(double mx, double my) {
             return width > 0 && height > 0
                     && mx >= x && mx < x + width
                     && my >= y && my < y + height;
+        }
+
+        public Rect expand(int margin) {
+            if (isEmpty() || margin <= 0) {
+                return this;
+            }
+            return new Rect(x - margin, y - margin, width + margin * 2, height + margin * 2);
+        }
+
+        public boolean intersects(Rect other) {
+            if (other == null || isEmpty() || other.isEmpty()) {
+                return false;
+            }
+            return x < other.right() && right() > other.x()
+                    && y < other.bottom() && bottom() > other.y();
         }
     }
 
@@ -52,15 +73,75 @@ public final class TipLayoutCalculator {
 
     public record LayoutResult(
             Rect cardRect,
-            int titleX,
-            int titleY,
-            int textX,
-            int textY,
-            Rect progressBarRect,
+            int localCardWidth,
+            int localCardHeight,
+            float renderScale,
+            float textScale,
+            int localTitleX,
+            int localTitleY,
+            int localTextX,
+            int localTextY,
+            Rect localProgressBarRect,
+            Map<ControlAction, Rect> localControlRects,
             Map<ControlAction, Rect> controlRects
     ) {
         public LayoutResult {
+            renderScale = (Float.isFinite(renderScale) && renderScale > 0.0f) ? renderScale : 1.0f;
+            textScale = (Float.isFinite(textScale) && textScale > 0.0f) ? textScale : 1.0f;
+            localControlRects = localControlRects == null ? Map.of() : Collections.unmodifiableMap(localControlRects);
             controlRects = controlRects == null ? Map.of() : Collections.unmodifiableMap(controlRects);
+        }
+
+        public int titleX() {
+            return cardRect.x() + Math.round(localTitleX * renderScale);
+        }
+
+        public int titleY() {
+            return cardRect.y() + Math.round(localTitleY * renderScale);
+        }
+
+        public int textX() {
+            return cardRect.x() + Math.round(localTextX * renderScale);
+        }
+
+        public int textY() {
+            return cardRect.y() + Math.round(localTextY * renderScale);
+        }
+
+        public Rect progressBarRect() {
+            return toScreenRect(cardRect.x(), cardRect.y(), localProgressBarRect, renderScale);
+        }
+
+        public double toCardLocalX(double screenX) {
+            return (screenX - cardRect.x()) / renderScale;
+        }
+
+        public double toCardLocalY(double screenY) {
+            return (screenY - cardRect.y()) / renderScale;
+        }
+
+        public double toTextLocalX(double screenX, int originLocalX) {
+            return (toCardLocalX(screenX) - originLocalX) / textScale;
+        }
+
+        public double toTextLocalY(double screenY, int originLocalY) {
+            return (toCardLocalY(screenY) - originLocalY) / textScale;
+        }
+
+        public double toTitleLocalX(double screenX) {
+            return toTextLocalX(screenX, localTitleX);
+        }
+
+        public double toTitleLocalY(double screenY) {
+            return toTextLocalY(screenY, localTitleY);
+        }
+
+        public double toBodyLocalX(double screenX) {
+            return toTextLocalX(screenX, localTextX);
+        }
+
+        public double toBodyLocalY(double screenY) {
+            return toTextLocalY(screenY, localTextY);
         }
 
         public boolean isPointInsideCard(double mx, double my) {
@@ -75,6 +156,35 @@ public final class TipLayoutCalculator {
             }
             return Optional.empty();
         }
+    }
+
+    private record LocalCardGeometry(
+            int localCardWidth,
+            int localCardHeight,
+            int localTitleX,
+            int localTitleY,
+            int localTextX,
+            int localTextY,
+            Rect localProgressBarRect,
+            Map<ControlAction, Rect> localControlRects
+    ) {
+    }
+
+    public static float sanitizeScale(float scale) {
+        if (!Float.isFinite(scale)) {
+            return 1.0f;
+        }
+        return Math.max(TipsRebornConfig.MIN_SCALE, Math.min(TipsRebornConfig.MAX_SCALE, scale));
+    }
+
+    public static float sanitizeMinAvoidanceScale(float minAvoidanceScale) {
+        if (!Float.isFinite(minAvoidanceScale)) {
+            return TipsRebornConfig.DEFAULT_MIN_AVOIDANCE_SCALE;
+        }
+        return Math.max(
+                TipsRebornConfig.MIN_AVOIDANCE_SCALE_LOWER,
+                Math.min(TipsRebornConfig.MIN_AVOIDANCE_SCALE_UPPER, minAvoidanceScale)
+        );
     }
 
     public static List<ControlAction> resolveActiveControls(boolean showPlaybackControls, boolean showBrowserButton) {
@@ -93,13 +203,32 @@ public final class TipLayoutCalculator {
         return List.copyOf(controls);
     }
 
+    public static int computeLocalMaxCardWidth(int screenWidth, float maxWidthPercent, float cardScale) {
+        float safeCardScale = sanitizeScale(cardScale);
+        int baseMax = computeMaxCardWidth(screenWidth, maxWidthPercent);
+        int available = Math.max(MIN_CARD_WIDTH, screenWidth - DEFAULT_MARGIN * 2);
+        int maxUnscaledToFit = Math.max(MIN_CARD_WIDTH, (int) Math.floor(available / safeCardScale));
+        return Math.min(baseMax, maxUnscaledToFit);
+    }
+
     public static int computeMaxTextWidth(int screenWidth, float maxWidthPercent) {
-        int maxCardWidth = computeMaxCardWidth(screenWidth, maxWidthPercent);
-        return Math.max(MIN_TEXT_WIDTH, maxCardWidth - CARD_PADDING_X * 2);
+        return computeMaxTextWidth(screenWidth, maxWidthPercent, 1.0f, 1.0f);
+    }
+
+    public static int computeMaxTextWidth(
+            int screenWidth,
+            float maxWidthPercent,
+            float cardScale,
+            float textScale
+    ) {
+        float safeTextScale = sanitizeScale(textScale);
+        int localMaxCardWidth = computeLocalMaxCardWidth(screenWidth, maxWidthPercent, cardScale);
+        int localMaxTextWidth = Math.max(MIN_TEXT_WIDTH, localMaxCardWidth - CARD_PADDING_X * 2);
+        return Math.max(MIN_TEXT_WIDTH, (int) Math.floor(localMaxTextWidth / safeTextScale));
     }
 
     public static int computeMaxTitleWidth(
-            int maxTextWidth,
+            int localMaxTextWidth,
             boolean showPlaybackControls,
             boolean showBrowserButton
     ) {
@@ -107,7 +236,22 @@ public final class TipLayoutCalculator {
         int controlsReserve = activeControls.isEmpty()
                 ? 0
                 : (computeControlsRowWidth(activeControls.size()) + HEADER_CONTROLS_GAP);
-        return Math.max(MIN_TEXT_WIDTH, maxTextWidth - controlsReserve);
+        return Math.max(MIN_TEXT_WIDTH, localMaxTextWidth - controlsReserve);
+    }
+
+    public static int computeMaxTitleWidth(
+            int screenWidth,
+            float maxWidthPercent,
+            float cardScale,
+            float textScale,
+            boolean showPlaybackControls,
+            boolean showBrowserButton
+    ) {
+        float safeTextScale = sanitizeScale(textScale);
+        int localMaxCardWidth = computeLocalMaxCardWidth(screenWidth, maxWidthPercent, cardScale);
+        int localMaxTextWidth = Math.max(MIN_TEXT_WIDTH, localMaxCardWidth - CARD_PADDING_X * 2);
+        int localMaxTitleWidth = computeMaxTitleWidth(localMaxTextWidth, showPlaybackControls, showBrowserButton);
+        return Math.max(MIN_TEXT_WIDTH, (int) Math.floor(localMaxTitleWidth / safeTextScale));
     }
 
     /**
@@ -125,7 +269,14 @@ public final class TipLayoutCalculator {
         int safeCardWidth = Math.max(MIN_CARD_WIDTH, cardWidth);
         int safeTitleHeight = Math.max(0, titleHeight);
         int safeTextHeight = Math.max(0, textHeight);
-        return buildLayoutResult(x, y, safeCardWidth, safeTitleHeight, safeTextHeight, showProgressBar, List.of());
+        LocalCardGeometry local = buildLocalGeometry(
+                safeCardWidth,
+                safeTitleHeight,
+                safeTextHeight,
+                showProgressBar,
+                List.of()
+        );
+        return materializeLayout(x, y, local, 1.0f, 1.0f);
     }
 
     public static LayoutResult calculate(
@@ -143,104 +294,324 @@ public final class TipLayoutCalculator {
             boolean showPlaybackControls,
             boolean showBrowserButton
     ) {
+        return calculate(
+                screenWidth,
+                screenHeight,
+                anchor,
+                offsetX,
+                offsetY,
+                maxWidthPercent,
+                1.0f,
+                1.0f,
+                titleWidth,
+                titleHeight,
+                textWidth,
+                textHeight,
+                showProgressBar,
+                showPlaybackControls,
+                showBrowserButton
+        );
+    }
+
+    public static LayoutResult calculate(
+            int screenWidth,
+            int screenHeight,
+            TipAnchor anchor,
+            int offsetX,
+            int offsetY,
+            float maxWidthPercent,
+            float cardScale,
+            float textScale,
+            int rawTitleWidth,
+            int rawTitleHeight,
+            int rawTextWidth,
+            int rawTextHeight,
+            boolean showProgressBar,
+            boolean showPlaybackControls,
+            boolean showBrowserButton
+    ) {
+        return calculateAvoidingObstacles(
+                screenWidth,
+                screenHeight,
+                anchor,
+                offsetX,
+                offsetY,
+                maxWidthPercent,
+                cardScale,
+                textScale,
+                rawTitleWidth,
+                rawTitleHeight,
+                rawTextWidth,
+                rawTextHeight,
+                showProgressBar,
+                showPlaybackControls,
+                showBrowserButton,
+                TipsRebornConfig.DEFAULT_MIN_AVOIDANCE_SCALE,
+                List.of()
+        ).orElseThrow();
+    }
+
+    /**
+     * Computes card layout at the user's exact {@code anchor} while avoiding visible screen widgets:
+     * <ol>
+     *     <li>Evaluate at {@code avoidanceScale = 1.0f}. If zero intersection with all padded obstacles, return immediately.</li>
+     *     <li>Step down {@code avoidanceScale} in {@code 0.05f} increments down to {@code minAvoidanceScale}
+     *         (always testing {@code minAvoidanceScale} itself last) and return the largest scale with zero intersection.</li>
+     *     <li>If even {@code minAvoidanceScale} still intersects an obstacle, return {@link Optional#empty()} so the tip is hidden
+     *         instead of overlapping buttons or jumping corners.</li>
+     * </ol>
+     */
+    public static Optional<LayoutResult> calculateAvoidingObstacles(
+            int screenWidth,
+            int screenHeight,
+            TipAnchor anchor,
+            int offsetX,
+            int offsetY,
+            float maxWidthPercent,
+            float cardScale,
+            float textScale,
+            int rawTitleWidth,
+            int rawTitleHeight,
+            int rawTextWidth,
+            int rawTextHeight,
+            boolean showProgressBar,
+            boolean showPlaybackControls,
+            boolean showBrowserButton,
+            float minAvoidanceScale,
+            List<Rect> obstacles
+    ) {
         TipAnchor effectiveAnchor = anchor == null ? TipAnchor.BOTTOM_LEFT : anchor;
         int safeScreenWidth = Math.max(1, screenWidth);
         int safeScreenHeight = Math.max(1, screenHeight);
-        int safeTitleWidth = Math.max(0, titleWidth);
-        int safeTitleHeight = Math.max(0, titleHeight);
-        int safeTextWidth = Math.max(0, textWidth);
-        int safeTextHeight = Math.max(0, textHeight);
+        float safeCardScale = sanitizeScale(cardScale);
+        float safeTextScale = sanitizeScale(textScale);
+        float safeMinAvoidance = sanitizeMinAvoidanceScale(minAvoidanceScale);
+
+        int scaledTitleWidth = (int) Math.ceil(Math.max(0, rawTitleWidth) * safeTextScale);
+        int scaledTitleHeight = (int) Math.ceil(Math.max(0, rawTitleHeight) * safeTextScale);
+        int scaledTextWidth = (int) Math.ceil(Math.max(0, rawTextWidth) * safeTextScale);
+        int scaledTextHeight = (int) Math.ceil(Math.max(0, rawTextHeight) * safeTextScale);
 
         List<ControlAction> activeControls = resolveActiveControls(showPlaybackControls, showBrowserButton);
         boolean hasControls = !activeControls.isEmpty();
         int controlsRowWidth = computeControlsRowWidth(activeControls.size());
 
-        int headerWidth = safeTitleWidth;
+        int headerWidth = scaledTitleWidth;
         if (hasControls) {
-            headerWidth = safeTitleWidth > 0
-                    ? safeTitleWidth + HEADER_CONTROLS_GAP + controlsRowWidth
+            headerWidth = scaledTitleWidth > 0
+                    ? scaledTitleWidth + HEADER_CONTROLS_GAP + controlsRowWidth
                     : controlsRowWidth;
         }
 
-        int maxCardWidth = computeMaxCardWidth(safeScreenWidth, maxWidthPercent);
-        int desiredCardWidth = Math.max(MIN_CARD_WIDTH, Math.max(safeTextWidth, headerWidth) + CARD_PADDING_X * 2);
-        int cardWidth = Math.min(maxCardWidth, desiredCardWidth);
+        int localMaxCardWidth = computeLocalMaxCardWidth(safeScreenWidth, maxWidthPercent, safeCardScale);
+        int desiredCardWidth = Math.max(MIN_CARD_WIDTH, Math.max(scaledTextWidth, headerWidth) + CARD_PADDING_X * 2);
+        int localCardWidth = Math.min(localMaxCardWidth, desiredCardWidth);
 
-        int headerHeight = Math.max(safeTitleHeight, hasControls ? CONTROL_BUTTON_SIZE : 0);
-        int bodyGap = (headerHeight > 0 && safeTextHeight > 0) ? TITLE_BODY_GAP : 0;
-        int progressSectionHeight = showProgressBar ? (PROGRESS_BAR_GAP + PROGRESS_BAR_HEIGHT) : 0;
-        int cardHeight = CARD_PADDING_Y * 2 + headerHeight + bodyGap + safeTextHeight + progressSectionHeight;
+        LocalCardGeometry local = buildLocalGeometry(
+                localCardWidth,
+                scaledTitleHeight,
+                scaledTextHeight,
+                showProgressBar,
+                activeControls
+        );
 
-        int x = switch (effectiveAnchor) {
-            case TOP_LEFT, MIDDLE_LEFT, BOTTOM_LEFT -> offsetX;
-            case TOP_CENTER, MIDDLE_CENTER, BOTTOM_CENTER -> (safeScreenWidth - cardWidth) / 2 + offsetX;
-            case TOP_RIGHT, MIDDLE_RIGHT, BOTTOM_RIGHT -> safeScreenWidth - cardWidth - offsetX;
-        };
+        List<Rect> paddedObstacles = padNonEmptyObstacles(obstacles);
+        if (paddedObstacles.isEmpty()) {
+            return Optional.of(placeAtAnchor(
+                    safeScreenWidth,
+                    safeScreenHeight,
+                    effectiveAnchor,
+                    offsetX,
+                    offsetY,
+                    local,
+                    safeCardScale,
+                    safeTextScale
+            ));
+        }
 
-        int y = switch (effectiveAnchor) {
-            case TOP_LEFT, TOP_CENTER, TOP_RIGHT -> offsetY;
-            case MIDDLE_LEFT, MIDDLE_CENTER, MIDDLE_RIGHT -> (safeScreenHeight - cardHeight) / 2 + offsetY;
-            case BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT -> safeScreenHeight - cardHeight - offsetY;
-        };
+        for (int step = 0; ; step++) {
+            float avoidanceScale = Math.max(safeMinAvoidance, 1.0f - step * AVOIDANCE_SCALE_STEP);
+            LayoutResult candidate = placeAtAnchor(
+                    safeScreenWidth,
+                    safeScreenHeight,
+                    effectiveAnchor,
+                    offsetX,
+                    offsetY,
+                    local,
+                    safeCardScale * avoidanceScale,
+                    safeTextScale
+            );
+            if (!intersectsAny(candidate.cardRect(), paddedObstacles)) {
+                return Optional.of(candidate);
+            }
+            if (avoidanceScale <= safeMinAvoidance + 1e-4f) {
+                break;
+            }
+        }
 
-        int minX = Math.min(DEFAULT_MARGIN, Math.max(0, safeScreenWidth - cardWidth));
-        int maxX = Math.max(minX, safeScreenWidth - DEFAULT_MARGIN - cardWidth);
-        x = clamp(x, minX, maxX);
-
-        int minY = Math.min(DEFAULT_MARGIN, Math.max(0, safeScreenHeight - cardHeight));
-        int maxY = Math.max(minY, safeScreenHeight - DEFAULT_MARGIN - cardHeight);
-        y = clamp(y, minY, maxY);
-
-        return buildLayoutResult(x, y, cardWidth, safeTitleHeight, safeTextHeight, showProgressBar, activeControls);
+        return Optional.empty();
     }
 
-    private static LayoutResult buildLayoutResult(
-            int x,
-            int y,
-            int cardWidth,
-            int safeTitleHeight,
-            int safeTextHeight,
+    private static LayoutResult placeAtAnchor(
+            int screenWidth,
+            int screenHeight,
+            TipAnchor anchor,
+            int offsetX,
+            int offsetY,
+            LocalCardGeometry local,
+            float renderScale,
+            float textScale
+    ) {
+        int cardWidth = Math.max(1, (int) Math.ceil(local.localCardWidth() * renderScale));
+        int cardHeight = Math.max(1, (int) Math.ceil(local.localCardHeight() * renderScale));
+
+        int x = switch (anchor) {
+            case TOP_LEFT, MIDDLE_LEFT, BOTTOM_LEFT -> offsetX;
+            case TOP_CENTER, MIDDLE_CENTER, BOTTOM_CENTER -> (screenWidth - cardWidth) / 2 + offsetX;
+            case TOP_RIGHT, MIDDLE_RIGHT, BOTTOM_RIGHT -> screenWidth - cardWidth - offsetX;
+        };
+
+        int y = switch (anchor) {
+            case TOP_LEFT, TOP_CENTER, TOP_RIGHT -> offsetY;
+            case MIDDLE_LEFT, MIDDLE_CENTER, MIDDLE_RIGHT -> (screenHeight - cardHeight) / 2 + offsetY;
+            case BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT -> screenHeight - cardHeight - offsetY;
+        };
+
+        int minX = Math.min(DEFAULT_MARGIN, Math.max(0, screenWidth - cardWidth));
+        int maxX = Math.max(minX, screenWidth - DEFAULT_MARGIN - cardWidth);
+        x = clamp(x, minX, maxX);
+
+        int minY = Math.min(DEFAULT_MARGIN, Math.max(0, screenHeight - cardHeight));
+        int maxY = Math.max(minY, screenHeight - DEFAULT_MARGIN - cardHeight);
+        y = clamp(y, minY, maxY);
+
+        return materializeLayout(x, y, local, renderScale, textScale);
+    }
+
+    private static LocalCardGeometry buildLocalGeometry(
+            int localCardWidth,
+            int scaledTitleHeight,
+            int scaledTextHeight,
             boolean showProgressBar,
             List<ControlAction> activeControls
     ) {
         boolean hasControls = !activeControls.isEmpty();
         int controlsRowWidth = computeControlsRowWidth(activeControls.size());
-        int headerHeight = Math.max(safeTitleHeight, hasControls ? CONTROL_BUTTON_SIZE : 0);
-        int bodyGap = (headerHeight > 0 && safeTextHeight > 0) ? TITLE_BODY_GAP : 0;
+        int headerHeight = Math.max(scaledTitleHeight, hasControls ? CONTROL_BUTTON_SIZE : 0);
+        int bodyGap = (headerHeight > 0 && scaledTextHeight > 0) ? TITLE_BODY_GAP : 0;
         int progressSectionHeight = showProgressBar ? (PROGRESS_BAR_GAP + PROGRESS_BAR_HEIGHT) : 0;
-        int cardHeight = CARD_PADDING_Y * 2 + headerHeight + bodyGap + safeTextHeight + progressSectionHeight;
+        int localCardHeight = CARD_PADDING_Y * 2 + headerHeight + bodyGap + scaledTextHeight + progressSectionHeight;
 
-        Rect cardRect = new Rect(x, y, cardWidth, cardHeight);
-        int titleX = x + CARD_PADDING_X;
-        int titleY = y + CARD_PADDING_Y + Math.max(0, (headerHeight - safeTitleHeight) / 2);
-        int textX = x + CARD_PADDING_X;
-        int textY = y + CARD_PADDING_Y + headerHeight + bodyGap;
+        int localTitleX = CARD_PADDING_X;
+        int localTitleY = CARD_PADDING_Y + Math.max(0, (headerHeight - scaledTitleHeight) / 2);
+        int localTextX = CARD_PADDING_X;
+        int localTextY = CARD_PADDING_Y + headerHeight + bodyGap;
 
-        Rect progressBarRect = showProgressBar
+        Rect localProgressBarRect = showProgressBar
                 ? new Rect(
-                x + CARD_PADDING_X,
-                y + cardHeight - CARD_PADDING_Y - PROGRESS_BAR_HEIGHT,
-                Math.max(1, cardWidth - CARD_PADDING_X * 2),
+                CARD_PADDING_X,
+                localCardHeight - CARD_PADDING_Y - PROGRESS_BAR_HEIGHT,
+                Math.max(1, localCardWidth - CARD_PADDING_X * 2),
                 PROGRESS_BAR_HEIGHT
         )
-                : new Rect(x + CARD_PADDING_X, y + cardHeight - CARD_PADDING_Y, 0, 0);
+                : new Rect(CARD_PADDING_X, localCardHeight - CARD_PADDING_Y, 0, 0);
 
-        Map<ControlAction, Rect> controlRects;
+        Map<ControlAction, Rect> localControlRects;
         if (hasControls) {
             Map<ControlAction, Rect> map = new EnumMap<>(ControlAction.class);
-            int controlY = y + CARD_PADDING_Y + Math.max(0, (headerHeight - CONTROL_BUTTON_SIZE) / 2);
-            int startX = x + cardWidth - CARD_PADDING_X - controlsRowWidth;
-            int cursorX = Math.max(x + CARD_PADDING_X, startX);
+            int controlY = CARD_PADDING_Y + Math.max(0, (headerHeight - CONTROL_BUTTON_SIZE) / 2);
+            int startX = localCardWidth - CARD_PADDING_X - controlsRowWidth;
+            int cursorX = Math.max(CARD_PADDING_X, startX);
             for (ControlAction action : activeControls) {
                 map.put(action, new Rect(cursorX, controlY, CONTROL_BUTTON_SIZE, CONTROL_BUTTON_SIZE));
                 cursorX += CONTROL_BUTTON_SIZE + CONTROL_BUTTON_GAP;
             }
-            controlRects = map;
+            localControlRects = map;
         } else {
-            controlRects = Map.of();
+            localControlRects = Map.of();
         }
 
-        return new LayoutResult(cardRect, titleX, titleY, textX, textY, progressBarRect, controlRects);
+        return new LocalCardGeometry(
+                localCardWidth,
+                localCardHeight,
+                localTitleX,
+                localTitleY,
+                localTextX,
+                localTextY,
+                localProgressBarRect,
+                localControlRects
+        );
+    }
+
+    private static LayoutResult materializeLayout(
+            int screenX,
+            int screenY,
+            LocalCardGeometry local,
+            float renderScale,
+            float textScale
+    ) {
+        int screenWidth = Math.max(1, (int) Math.ceil(local.localCardWidth() * renderScale));
+        int screenHeight = Math.max(1, (int) Math.ceil(local.localCardHeight() * renderScale));
+        Rect cardRect = new Rect(screenX, screenY, screenWidth, screenHeight);
+
+        Map<ControlAction, Rect> screenControlRects;
+        if (local.localControlRects().isEmpty()) {
+            screenControlRects = Map.of();
+        } else {
+            Map<ControlAction, Rect> map = new EnumMap<>(ControlAction.class);
+            for (Map.Entry<ControlAction, Rect> entry : local.localControlRects().entrySet()) {
+                map.put(entry.getKey(), toScreenRect(screenX, screenY, entry.getValue(), renderScale));
+            }
+            screenControlRects = map;
+        }
+
+        return new LayoutResult(
+                cardRect,
+                local.localCardWidth(),
+                local.localCardHeight(),
+                renderScale,
+                textScale,
+                local.localTitleX(),
+                local.localTitleY(),
+                local.localTextX(),
+                local.localTextY(),
+                local.localProgressBarRect(),
+                local.localControlRects(),
+                screenControlRects
+        );
+    }
+
+    private static Rect toScreenRect(int originX, int originY, Rect local, float renderScale) {
+        if (local == null || local.isEmpty()) {
+            return new Rect(originX, originY, 0, 0);
+        }
+        int sx = originX + (int) Math.floor(local.x() * renderScale);
+        int sy = originY + (int) Math.floor(local.y() * renderScale);
+        int sr = originX + (int) Math.ceil(local.right() * renderScale);
+        int sb = originY + (int) Math.ceil(local.bottom() * renderScale);
+        return new Rect(sx, sy, Math.max(1, sr - sx), Math.max(1, sb - sy));
+    }
+
+    private static boolean intersectsAny(Rect card, List<Rect> obstacles) {
+        for (Rect obstacle : obstacles) {
+            if (card.intersects(obstacle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<Rect> padNonEmptyObstacles(List<Rect> obstacles) {
+        if (obstacles == null || obstacles.isEmpty()) {
+            return List.of();
+        }
+        List<Rect> padded = new ArrayList<>(obstacles.size());
+        for (Rect r : obstacles) {
+            if (r != null && !r.isEmpty()) {
+                padded.add(r.expand(OBSTACLE_CLEARANCE));
+            }
+        }
+        return padded;
     }
 
     private static int computeControlsRowWidth(int count) {
