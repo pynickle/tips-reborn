@@ -1,9 +1,9 @@
 package com.euphony.tips_reborn.client;
 
+import com.euphony.tips_reborn.model.ConditionContext;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.advancements.AdvancementProgress;
 
-import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -36,7 +36,7 @@ public final class AdvancementCache {
                 next.add(holder.id().toString());
             }
         }
-        completed = next.isEmpty() ? Set.of() : Collections.unmodifiableSet(next);
+        completed = ConditionContext.freezeClean(next);
     }
 
     public static void clear() {

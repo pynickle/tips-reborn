@@ -57,8 +57,6 @@
   "yacl3.config.tips_reborn:group.position": "位置とサイズ",
   "yacl3.config.tips_reborn:group.visuals": "外観と操作ボタン",
   "yacl3.config.tips_reborn:group.default_screens": "標準画面の設定",
-  "yacl3.config.tips_reborn:group.screen_filters": "カスタム画面フィルター",
-  "yacl3.config.tips_reborn:group.muted": "ミュート設定",
   "yacl3.config.tips_reborn:group.periodic_settings": "プレイ中の定期通知",
 
   "yacl3.config.tips_reborn:enabled": "Tips Reborn を有効化",
@@ -110,7 +108,7 @@
   "yacl3.config.tips_reborn:mutedNamespaces": "ミュート中の名前空間",
   "yacl3.config.tips_reborn:mutedNamespaces.desc": "表示対象から除外する提供元の名前空間一覧。",
   "yacl3.config.tips_reborn:mutedTips": "ミュート中のヒント ID",
-  "yacl3.config.tips_reborn:mutedTips.desc": "ローテーションから除外する個別のヒント ID（namespace:path）一覧。",
+  "yacl3.config.tips_reborn:mutedTips.desc": "表示しない個別のヒント ID（namespace:path）一覧。",
   "yacl3.config.tips_reborn:periodicTipsEnabled": "定期ヒントを有効化",
   "yacl3.config.tips_reborn:periodicTipsEnabled.desc": "ワールドでのプレイ中に一定間隔でヒントを表示します。",
   "yacl3.config.tips_reborn:periodicIntervalSeconds": "通知間隔（秒）",

@@ -213,13 +213,62 @@ class TipBagSchedulerTest {
         assertEquals(25, twentyFiveCjk.length());
         assertEquals(7500, TipBagScheduler.computeDurationMs(tip("cjk", 1, null), twentyFiveCjk, config));
 
-        // DYNAMIC: faster readingSpeedMultiplier reduces duration
-        TipsRebornConfig fastConfig = config.copy();
-        fastConfig.readingSpeedMultiplier = 2.0f;
-        assertEquals(4000, TipBagScheduler.computeDurationMs(tip("med", 1, null), twentyWords, fastConfig));
+        // DYNAMIC: higher readingSpeedMultiplier keeps tips on screen longer
+        TipsRebornConfig longerConfig = config.copy();
+        longerConfig.readingSpeedMultiplier = 1.5f;
+        assertEquals(12000, TipBagScheduler.computeDurationMs(tip("med", 1, null), twentyWords, longerConfig));
+
+        // DYNAMIC: lower readingSpeedMultiplier shortens duration (clamped to minCycleTimeMs)
+        TipsRebornConfig shorterConfig = config.copy();
+        shorterConfig.readingSpeedMultiplier = 0.5f;
+        assertEquals(4000, TipBagScheduler.computeDurationMs(tip("med", 1, null), twentyWords, shorterConfig));
 
         // DYNAMIC: very long text clamps to maxCycleTimeMs
         String huge = "word ".repeat(200);
         assertEquals(15000, TipBagScheduler.computeDurationMs(tip("long", 1, null), huge, config));
+    }
+
+    @Test
+    void perContextShuffleBagsResumeWithoutRepeatingAfterDisjointContextSwitch() {
+        TipBagScheduler scheduler = new TipBagScheduler(new Random(314159L));
+        List<TipDefinition> contextA = List.of(
+                tip("a1", 1, null),
+                tip("a2", 1, null),
+                tip("a3", 1, null),
+                tip("a4", 1, null)
+        );
+        List<TipDefinition> contextB = List.of(
+                tip("b1", 1, null),
+                tip("b2", 1, null)
+        );
+
+        Set<TipId> seenInA = new HashSet<>();
+        TipDefinition firstA = scheduler.syncEligible(contextA);
+        assertNotNull(firstA);
+        seenInA.add(firstA.id());
+
+        TipDefinition secondA = scheduler.next(contextA);
+        assertNotNull(secondA);
+        assertTrue(seenInA.add(secondA.id()));
+
+        // Switch to a completely disjoint context B and draw from B's own bag
+        TipDefinition firstB = scheduler.syncEligible(contextB);
+        assertNotNull(firstB);
+        assertTrue(firstB.id().path().startsWith("b"));
+
+        TipDefinition secondB = scheduler.next(contextB);
+        assertNotNull(secondB);
+        assertNotEquals(firstB.id(), secondB.id());
+
+        // Return to context A: remaining unshown tips must be drawn before reshuffling
+        TipDefinition thirdA = scheduler.syncEligible(contextA);
+        assertNotNull(thirdA);
+        assertTrue(seenInA.add(thirdA.id()), "Returning to context A should resume remaining unshown tips, got repeat: " + thirdA.id());
+
+        TipDefinition fourthA = scheduler.next(contextA);
+        assertNotNull(fourthA);
+        assertTrue(seenInA.add(fourthA.id()), "Context A should complete full bag without repeating earlier tips, got: " + fourthA.id());
+
+        assertEquals(4, seenInA.size());
     }
 }

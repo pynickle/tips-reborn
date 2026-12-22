@@ -4,7 +4,7 @@
 [![Modrinth](https://img.shields.io/badge/Modrinth-1bd96a?style=for-the-badge&logo=modrinth&logoColor=white)](https://modrinth.com/mod/tips-reborn)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg?style=for-the-badge)](https://www.gnu.org/licenses/agpl-3.0)
 
-**Tips Reborn** is a modern, **_client-side_** Minecraft mod for **Fabric** and **NeoForge** that displays helpful, customizable gameplay tips on loading screens, pause menus, death screens, sleeping screens, and more — with **zero required library dependencies**.
+**Tips Reborn** is a modern, **_client-side_** Minecraft mod for **Fabric** and **NeoForge** that displays helpful, customizable gameplay tips on loading screens, pause menus, death screens, sleeping screens, and more — with **zero required third-party library mods** (only standard Fabric API on Fabric).
 
 Reimagined from the ground up with community feedback in mind, Tips Reborn combines a clean multi-tip JSON system, rich layout customization, interactive controls, and an in-game Tip Browser for both players and modpack authors.
 
@@ -12,7 +12,7 @@ Full usage guides, JSON schemas, and condition references are available on the *
 
 ## Key Features
 
-- **Zero Required Dependencies**: Pure client-side mod with no mandatory library mods. Works seamlessly on singleplayer and multiplayer servers without server installation.
+- **Zero Required Third-Party Library Mods**: Pure client-side mod with no mandatory library mods (only standard Fabric API is required on Fabric). Works seamlessly on singleplayer and multiplayer servers without server installation.
 - **Smart Shuffle-Bag Rotation**: Uses a per-context shuffle bag (random selection without replacement) so tips never repeat back-to-back or reset unexpectedly when opening menus.
 - **Dynamic Reading Duration**: Automatically adjusts how long each tip stays on screen based on text length (supporting both word-based and CJK character-based languages), or switch to a fixed duration at any time.
 - **Flexible Layout & Visual Polish**:
@@ -40,7 +40,7 @@ Full usage guides, JSON schemas, and condition references are available on the *
 
 ## Configuration & Optional Dependencies
 
-- **No required dependencies** — install the jar and play immediately.
+- **No required third-party library mods** — only standard Fabric API is required on Fabric; on NeoForge, install the jar and play immediately.
 - Install **[YetAnotherConfigLib (YACL)](https://modrinth.com/mod/yacl)** for the full visual in-game configuration screen (optional, strongly recommended). On Fabric, install **Mod Menu** alongside YACL to access settings from the mods list.
 - The built-in **Tip Browser** works natively even without YACL.
 - All settings are stored cleanly in `config/tips_reborn/config.json`.

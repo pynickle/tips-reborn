@@ -57,8 +57,6 @@
   "yacl3.config.tips_reborn:group.position": "Position et dimensions",
   "yacl3.config.tips_reborn:group.visuals": "Style visuel et commandes",
   "yacl3.config.tips_reborn:group.default_screens": "Écrans intégrés",
-  "yacl3.config.tips_reborn:group.screen_filters": "Filtres d'écrans personnalisés",
-  "yacl3.config.tips_reborn:group.muted": "Contenu masqué",
   "yacl3.config.tips_reborn:group.periodic_settings": "Diffusion périodique en jeu",
 
   "yacl3.config.tips_reborn:enabled": "Activer Tips Reborn",
@@ -110,7 +108,7 @@
   "yacl3.config.tips_reborn:mutedNamespaces": "Espaces de noms masqués",
   "yacl3.config.tips_reborn:mutedNamespaces.desc": "Liste des espaces de noms sources dont les astuces ne seront pas affichées.",
   "yacl3.config.tips_reborn:mutedTips": "IDs d'astuces masqués",
-  "yacl3.config.tips_reborn:mutedTips.desc": "Liste d'IDs d'astuces précis (namespace:path) exclus de la rotation.",
+  "yacl3.config.tips_reborn:mutedTips.desc": "Liste d'IDs d'astuces précis (namespace:path) qui ne seront pas affichés.",
   "yacl3.config.tips_reborn:periodicTipsEnabled": "Activer les astuces périodiques",
   "yacl3.config.tips_reborn:periodicTipsEnabled.desc": "Affiche occasionnellement une astuce pendant que vous jouez dans un monde.",
   "yacl3.config.tips_reborn:periodicIntervalSeconds": "Intervalle périodique (secondes)",

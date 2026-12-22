@@ -1,16 +1,18 @@
 package com.euphony.tips_reborn.neoforge.platform;
 
-import com.euphony.tips_reborn.platform.PlatformType;
+import com.euphony.tips_reborn.model.ConditionContext;
 import com.euphony.tips_reborn.platform.TipsRebornPlatform;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforgespi.language.IModInfo;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 public final class NeoForgePlatformHelper implements TipsRebornPlatform {
+    private volatile Set<String> cachedModIds;
+
     @Override
     public Path getConfigDirectory() {
         return FMLPaths.CONFIGDIR.get();
@@ -23,21 +25,14 @@ public final class NeoForgePlatformHelper implements TipsRebornPlatform {
 
     @Override
     public Set<String> getLoadedModIds() {
-        return ModList.get().getMods().stream()
-                .map(IModInfo::getModId)
-                .collect(Collectors.toUnmodifiableSet());
-    }
-
-    @Override
-    public String getModDisplayName(String modId) {
-        return ModList.get()
-                .getModContainerById(modId)
-                .map(container -> container.getModInfo().getDisplayName())
-                .orElse(modId);
-    }
-
-    @Override
-    public PlatformType getPlatformType() {
-        return PlatformType.NEOFORGE;
+        Set<String> ids = this.cachedModIds;
+        if (ids == null) {
+            List<String> loaded = ModList.get().getMods().stream()
+                    .map(IModInfo::getModId)
+                    .toList();
+            ids = ConditionContext.freezeClean(loaded);
+            this.cachedModIds = ids;
+        }
+        return ids;
     }
 }

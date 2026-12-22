@@ -7,6 +7,8 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen;
+import net.minecraft.client.gui.screens.inventory.BookEditScreen;
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
 
 import java.util.List;
@@ -62,17 +64,11 @@ public final class TipsKeyMappings {
     }
 
     /**
-     * Handles tip keybindings while a {@link Screen} is open (e.g. Pause, Death, Title screens),
-     * skipping when typing in a text box or rebinding keys.
+     * Handles keyboard tip bindings while a {@link Screen} is open (e.g. Pause, Death, Title screens),
+     * skipping when typing in a text box, editing a sign/book, or rebinding keys.
      */
     public static boolean handleScreenKeyPress(Minecraft minecraft, Screen screen, int keyCode, int scanCode) {
-        if (minecraft == null || screen == null) {
-            return false;
-        }
-        if (screen instanceof KeyBindsScreen) {
-            return false;
-        }
-        if (screen.getFocused() instanceof EditBox editBox && editBox.canConsumeInput()) {
+        if (minecraft == null || screen == null || shouldIgnoreScreenInput(screen)) {
             return false;
         }
 
@@ -90,5 +86,39 @@ public final class TipsKeyMappings {
             return TipRenderer.INSTANCE.previousTip();
         }
         return false;
+    }
+
+    /**
+     * Handles mouse-button tip bindings while a {@link Screen} is open,
+     * skipping when rebinding keys or editing text.
+     */
+    public static boolean handleScreenMousePress(Minecraft minecraft, Screen screen, int button) {
+        if (minecraft == null || screen == null || shouldIgnoreScreenInput(screen)) {
+            return false;
+        }
+
+        if (!OPEN_BROWSER.isUnbound() && OPEN_BROWSER.matchesMouse(button)) {
+            if (!(screen instanceof TipBrowserScreen)) {
+                minecraft.setScreen(new TipBrowserScreen(screen));
+                return true;
+            }
+            return false;
+        }
+        if (!NEXT_TIP.isUnbound() && NEXT_TIP.matchesMouse(button)) {
+            return TipRenderer.INSTANCE.nextTip();
+        }
+        if (!PREVIOUS_TIP.isUnbound() && PREVIOUS_TIP.matchesMouse(button)) {
+            return TipRenderer.INSTANCE.previousTip();
+        }
+        return false;
+    }
+
+    private static boolean shouldIgnoreScreenInput(Screen screen) {
+        if (screen instanceof KeyBindsScreen
+                || screen instanceof AbstractSignEditScreen
+                || screen instanceof BookEditScreen) {
+            return true;
+        }
+        return screen.getFocused() instanceof EditBox editBox && editBox.canConsumeInput();
     }
 }

@@ -1,6 +1,7 @@
 package com.euphony.tips_reborn.client;
 
 import com.euphony.tips_reborn.TipsReborn;
+import com.euphony.tips_reborn.api.CustomConditionEvaluator;
 import com.euphony.tips_reborn.api.TipsRebornAPI;
 import com.euphony.tips_reborn.config.TipsRebornConfig;
 import com.euphony.tips_reborn.model.ConditionContext;
@@ -19,6 +20,7 @@ import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.dimension.DimensionType;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -107,16 +109,22 @@ public final class TipManager {
 
             Holder<Biome> biomeHolder = mc.level.getBiome(mc.player.blockPosition());
             biomeHolder.unwrapKey().ifPresent(key -> builder.biomeId(key.location().toString()));
-            Set<String> biomeTags = biomeHolder.tags()
+            List<String> biomeTagList = biomeHolder.tags()
                     .map(tag -> tag.location().toString())
-                    .collect(Collectors.toCollection(LinkedHashSet::new));
-            builder.biomeTags(biomeTags);
+                    .toList();
+            if (!biomeTagList.isEmpty()) {
+                builder.biomeTags(biomeTagList);
+            }
 
             builder.dimensionId(mc.level.dimension().location().toString());
-            Set<String> dimTags = mc.level.dimensionTypeRegistration().tags()
+            Holder<DimensionType> dimTypeHolder = mc.level.dimensionTypeRegistration();
+            dimTypeHolder.unwrapKey().ifPresent(key -> builder.dimensionTypeId(key.location().toString()));
+            List<String> dimTagList = dimTypeHolder.tags()
                     .map(tag -> tag.location().toString())
-                    .collect(Collectors.toCollection(LinkedHashSet::new));
-            builder.dimensionTags(dimTags);
+                    .toList();
+            if (!dimTagList.isEmpty()) {
+                builder.dimensionTags(dimTagList);
+            }
 
             builder.completedAdvancements(AdvancementCache.getCompleted());
         } else {
@@ -127,14 +135,15 @@ public final class TipManager {
     }
 
     public List<TipDefinition> getEligibleTips(ConditionContext context, TipsRebornConfig config) {
-        TipsRebornConfig cfg = config == null ? TipsRebornConfig.DEFAULTS : config;
+        TipsRebornConfig cfg = config == null ? TipsRebornConfig.defaultSnapshot() : config;
         List<TipDefinition> current = this.allTips;
         if (current.isEmpty()) {
             return List.of();
         }
+        Map<String, CustomConditionEvaluator> customEvaluators = TipsRebornAPI.getCustomConditions();
         List<TipDefinition> result = new ArrayList<>();
         for (TipDefinition tip : current) {
-            if (!cfg.isMuted(tip.id()) && evaluator.evaluate(tip.conditions(), context)) {
+            if (!cfg.isMuted(tip.id()) && evaluator.evaluate(tip.conditions(), context, customEvaluators)) {
                 result.add(tip);
             }
         }
@@ -142,7 +151,7 @@ public final class TipManager {
     }
 
     public boolean matchesConditions(TipDefinition tip, ConditionContext context) {
-        return tip != null && evaluator.evaluate(tip.conditions(), context);
+        return tip != null && evaluator.evaluate(tip.conditions(), context, TipsRebornAPI.getCustomConditions());
     }
 
     private void loadFromResourceManager(ResourceManager resourceManager, Map<TipId, TipDefinition> merged) {

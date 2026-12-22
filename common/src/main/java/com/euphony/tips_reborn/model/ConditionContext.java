@@ -1,7 +1,8 @@
 package com.euphony.tips_reborn.model;
 
+import java.util.AbstractSet;
 import java.util.Collection;
-import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -13,6 +14,7 @@ public record ConditionContext(
         String biomeId,
         Set<String> biomeTags,
         String dimensionId,
+        String dimensionTypeId,
         Set<String> dimensionTags,
         Set<String> completedAdvancements
 ) {
@@ -24,12 +26,33 @@ public record ConditionContext(
         biomeId = normalizeNullable(biomeId);
         biomeTags = copyClean(biomeTags);
         dimensionId = normalizeNullable(dimensionId);
+        dimensionTypeId = normalizeNullable(dimensionTypeId);
         dimensionTags = copyClean(dimensionTags);
         completedAdvancements = copyClean(completedAdvancements);
     }
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    /**
+     * Produces an immutable, trimmed, non-blank {@link Set} that {@link ConditionContext}
+     * can adopt in O(1) without allocating or copying on subsequent frames.
+     */
+    public static Set<String> freezeClean(Collection<String> values) {
+        if (values == null || values.isEmpty()) {
+            return Set.of();
+        }
+        if (values instanceof CleanSet clean) {
+            return clean;
+        }
+        Set<String> cleaned = new LinkedHashSet<>();
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                cleaned.add(value.trim());
+            }
+        }
+        return cleaned.isEmpty() ? Set.of() : new CleanSet(Set.copyOf(cleaned));
     }
 
     private static String normalizeNullable(String value) {
@@ -43,25 +66,46 @@ public record ConditionContext(
         if (values == null || values.isEmpty()) {
             return Set.of();
         }
-        Set<String> cleaned = new LinkedHashSet<>();
-        for (String value : values) {
-            if (value != null && !value.isBlank()) {
-                cleaned.add(value.trim());
-            }
+        if (values instanceof CleanSet clean) {
+            return clean;
         }
-        return cleaned.isEmpty() ? Set.of() : Collections.unmodifiableSet(cleaned);
+        return freezeClean(values);
+    }
+
+    private static final class CleanSet extends AbstractSet<String> {
+        private final Set<String> delegate;
+
+        private CleanSet(Set<String> delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public Iterator<String> iterator() {
+            return delegate.iterator();
+        }
+
+        @Override
+        public int size() {
+            return delegate.size();
+        }
+
+        @Override
+        public boolean contains(Object o) {
+            return delegate.contains(o);
+        }
     }
 
     public static final class Builder {
         private boolean inWorld;
         private String gameMode;
         private ScreenTarget screenTarget;
-        private Set<String> loadedModIds = Set.of();
+        private Collection<String> loadedModIds = Set.of();
         private String biomeId;
-        private Set<String> biomeTags = Set.of();
+        private Collection<String> biomeTags = Set.of();
         private String dimensionId;
-        private Set<String> dimensionTags = Set.of();
-        private Set<String> completedAdvancements = Set.of();
+        private String dimensionTypeId;
+        private Collection<String> dimensionTags = Set.of();
+        private Collection<String> completedAdvancements = Set.of();
 
         public Builder inWorld(boolean inWorld) {
             this.inWorld = inWorld;
@@ -79,7 +123,7 @@ public record ConditionContext(
         }
 
         public Builder loadedModIds(Collection<String> loadedModIds) {
-            this.loadedModIds = loadedModIds == null ? Set.of() : new LinkedHashSet<>(loadedModIds);
+            this.loadedModIds = loadedModIds == null ? Set.of() : loadedModIds;
             return this;
         }
 
@@ -89,7 +133,7 @@ public record ConditionContext(
         }
 
         public Builder biomeTags(Collection<String> biomeTags) {
-            this.biomeTags = biomeTags == null ? Set.of() : new LinkedHashSet<>(biomeTags);
+            this.biomeTags = biomeTags == null ? Set.of() : biomeTags;
             return this;
         }
 
@@ -98,13 +142,18 @@ public record ConditionContext(
             return this;
         }
 
+        public Builder dimensionTypeId(String dimensionTypeId) {
+            this.dimensionTypeId = dimensionTypeId;
+            return this;
+        }
+
         public Builder dimensionTags(Collection<String> dimensionTags) {
-            this.dimensionTags = dimensionTags == null ? Set.of() : new LinkedHashSet<>(dimensionTags);
+            this.dimensionTags = dimensionTags == null ? Set.of() : dimensionTags;
             return this;
         }
 
         public Builder completedAdvancements(Collection<String> completedAdvancements) {
-            this.completedAdvancements = completedAdvancements == null ? Set.of() : new LinkedHashSet<>(completedAdvancements);
+            this.completedAdvancements = completedAdvancements == null ? Set.of() : completedAdvancements;
             return this;
         }
 
@@ -113,12 +162,13 @@ public record ConditionContext(
                     inWorld,
                     gameMode,
                     screenTarget,
-                    loadedModIds,
+                    copyClean(loadedModIds),
                     biomeId,
-                    biomeTags,
+                    copyClean(biomeTags),
                     dimensionId,
-                    dimensionTags,
-                    completedAdvancements
+                    dimensionTypeId,
+                    copyClean(dimensionTags),
+                    copyClean(completedAdvancements)
             );
         }
     }

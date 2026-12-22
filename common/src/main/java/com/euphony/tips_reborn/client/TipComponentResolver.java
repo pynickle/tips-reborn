@@ -4,13 +4,17 @@ import com.euphony.tips_reborn.TipsReborn;
 import com.euphony.tips_reborn.model.TipCategory;
 import com.euphony.tips_reborn.model.TipDefinition;
 import com.euphony.tips_reborn.model.TipId;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -20,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class TipComponentResolver {
     private static final Map<TipId, ResolvedTip> CACHE = new ConcurrentHashMap<>();
+    private static final List<String> MODERN_CLICK_VALUE_KEYS = List.of("url", "command", "path", "page");
 
     private TipComponentResolver() {
     }
@@ -46,6 +51,78 @@ public final class TipComponentResolver {
         CACHE.clear();
     }
 
+    /**
+     * Recursively clones and normalizes modern snake_case text component JSON
+     * ({@code click_event} with {@code url}/{@code command}/{@code path}/{@code page}, and {@code hover_event})
+     * into Minecraft 1.21.1's camelCase {@code clickEvent}/{@code hoverEvent} structure without mutating the input.
+     * Native 1.21.1 {@code clickEvent}/{@code hoverEvent} objects are preserved directly.
+     */
+    public static JsonElement normalizeComponentJson(JsonElement element) {
+        if (element == null) {
+            return null;
+        }
+        if (element.isJsonPrimitive() || element.isJsonNull()) {
+            return element.deepCopy();
+        }
+        if (element.isJsonArray()) {
+            JsonArray out = new JsonArray();
+            for (JsonElement child : element.getAsJsonArray()) {
+                out.add(normalizeComponentJson(child));
+            }
+            return out;
+        }
+
+        JsonObject src = element.getAsJsonObject();
+        JsonObject out = new JsonObject();
+
+        for (Map.Entry<String, JsonElement> entry : src.entrySet()) {
+            String key = entry.getKey();
+            if ("click_event".equals(key) || "hover_event".equals(key)) {
+                continue;
+            }
+            out.add(key, normalizeComponentJson(entry.getValue()));
+        }
+
+        if (src.has("click_event") && !out.has("clickEvent")) {
+            JsonElement clickEl = src.get("click_event");
+            if (clickEl != null && clickEl.isJsonObject()) {
+                out.add("clickEvent", normalizeClickEventObject(clickEl.getAsJsonObject()));
+            } else {
+                out.add("clickEvent", normalizeComponentJson(clickEl));
+            }
+        }
+
+        if (src.has("hover_event") && !out.has("hoverEvent")) {
+            out.add("hoverEvent", normalizeComponentJson(src.get("hover_event")));
+        }
+
+        return out;
+    }
+
+    private static JsonObject normalizeClickEventObject(JsonObject src) {
+        JsonObject out = new JsonObject();
+        for (Map.Entry<String, JsonElement> entry : src.entrySet()) {
+            String key = entry.getKey();
+            if (MODERN_CLICK_VALUE_KEYS.contains(key)) {
+                continue;
+            }
+            out.add(key, normalizeComponentJson(entry.getValue()));
+        }
+
+        if (!out.has("value")) {
+            for (String modernKey : MODERN_CLICK_VALUE_KEYS) {
+                if (src.has(modernKey) && !src.get(modernKey).isJsonNull()) {
+                    JsonElement val = src.get(modernKey);
+                    if (val.isJsonPrimitive()) {
+                        out.add("value", new JsonPrimitive(val.getAsString()));
+                        break;
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
     private static ResolvedTip buildResolvedTip(TipDefinition tip) {
         HolderLookup.Provider provider = currentRegistryAccess();
         TipCategory category = TipCategory.resolve(tip.category());
@@ -68,7 +145,8 @@ public final class TipComponentResolver {
 
     private static Component parseComponent(JsonElement json, HolderLookup.Provider provider, String context) {
         try {
-            MutableComponent parsed = Component.Serializer.fromJson(json, provider);
+            JsonElement normalized = normalizeComponentJson(json);
+            MutableComponent parsed = Component.Serializer.fromJson(normalized, provider);
             if (parsed != null) {
                 return parsed;
             }

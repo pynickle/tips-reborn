@@ -57,8 +57,6 @@
   "yacl3.config.tips_reborn:group.position": "Position & Sizing",
   "yacl3.config.tips_reborn:group.visuals": "Visual Style & Controls",
   "yacl3.config.tips_reborn:group.default_screens": "Built-in Screens",
-  "yacl3.config.tips_reborn:group.screen_filters": "Custom Screen Filters",
-  "yacl3.config.tips_reborn:group.muted": "Muted Content",
   "yacl3.config.tips_reborn:group.periodic_settings": "In-Game Periodic Delivery",
 
   "yacl3.config.tips_reborn:enabled": "Enable Tips Reborn",
@@ -110,7 +108,7 @@
   "yacl3.config.tips_reborn:mutedNamespaces": "Muted Namespaces",
   "yacl3.config.tips_reborn:mutedNamespaces.desc": "List of tip source namespaces whose tips will not be displayed.",
   "yacl3.config.tips_reborn:mutedTips": "Muted Tip IDs",
-  "yacl3.config.tips_reborn:mutedTips.desc": "List of specific tip IDs (namespace:path) excluded from rotation.",
+  "yacl3.config.tips_reborn:mutedTips.desc": "List of specific tip IDs (namespace:path) that will not be displayed.",
   "yacl3.config.tips_reborn:periodicTipsEnabled": "Enable Periodic In-Game Tips",
   "yacl3.config.tips_reborn:periodicTipsEnabled.desc": "Occasionally deliver a tip while actively playing in a world.",
   "yacl3.config.tips_reborn:periodicIntervalSeconds": "Periodic Interval (seconds)",

@@ -57,8 +57,6 @@
   "yacl3.config.tips_reborn:group.position": "Posição e tamanho",
   "yacl3.config.tips_reborn:group.visuals": "Estilo visual e controles",
   "yacl3.config.tips_reborn:group.default_screens": "Telas integradas",
-  "yacl3.config.tips_reborn:group.screen_filters": "Filtros de telas personalizados",
-  "yacl3.config.tips_reborn:group.muted": "Conteúdo silenciado",
   "yacl3.config.tips_reborn:group.periodic_settings": "Envio periódico no jogo",
 
   "yacl3.config.tips_reborn:enabled": "Ativar Tips Reborn",
@@ -110,7 +108,7 @@
   "yacl3.config.tips_reborn:mutedNamespaces": "Namespaces silenciados",
   "yacl3.config.tips_reborn:mutedNamespaces.desc": "Lista de namespaces cujas dicas não serão exibidas.",
   "yacl3.config.tips_reborn:mutedTips": "IDs de dicas silenciadas",
-  "yacl3.config.tips_reborn:mutedTips.desc": "Lista de IDs específicos de dicas (namespace:path) excluídos da rotação.",
+  "yacl3.config.tips_reborn:mutedTips.desc": "Lista de IDs específicos de dicas (namespace:path) que não serão exibidas.",
   "yacl3.config.tips_reborn:periodicTipsEnabled": "Ativar dicas periódicas no jogo",
   "yacl3.config.tips_reborn:periodicTipsEnabled.desc": "Exibe uma dica de tempos em tempos enquanto você joga no mundo.",
   "yacl3.config.tips_reborn:periodicIntervalSeconds": "Intervalo periódico (segundos)",

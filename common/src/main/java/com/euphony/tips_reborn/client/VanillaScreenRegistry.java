@@ -95,7 +95,7 @@ public final class VanillaScreenRegistry {
         if (screen == null) {
             return false;
         }
-        TipsRebornConfig cfg = config == null ? TipsRebornConfig.DEFAULTS : config;
+        TipsRebornConfig cfg = config == null ? TipsRebornConfig.defaultSnapshot() : config;
 
         if (cfg.showOnLoadingScreens && isLoadingOrConnectionScreen(screen)) {
             return true;
@@ -126,7 +126,7 @@ public final class VanillaScreenRegistry {
         if (screen == null) {
             return null;
         }
-        TipsRebornConfig cfg = config == null ? TipsRebornConfig.DEFAULTS : config;
+        TipsRebornConfig cfg = config == null ? TipsRebornConfig.defaultSnapshot() : config;
         Set<String> semanticIds = getSemanticIds(screen);
         boolean isDefault = isDefaultScreen(screen, cfg);
         ScreenTarget target = ScreenTarget.fromClass(screen.getClass(), isDefault, semanticIds);

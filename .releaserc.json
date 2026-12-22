@@ -58,7 +58,13 @@
         "strategies": [
           {
             "loader": "fabric",
-            "name": "Fabric"
+            "name": "Fabric",
+            "dependencies": [
+              {
+                "slug": "fabric-api",
+                "type": "required"
+              }
+            ]
           },
           {
             "loader": "neoforge",

@@ -170,35 +170,35 @@ public final class TipParser {
 
         JsonArray array = tipsElement.getAsJsonArray();
         for (int i = 0; i < array.size(); i++) {
-            String entryLabel = label + "[tips[" + i + "]]";
+            String tipLabel = label + "[tips[" + i + "]]";
             JsonElement element = array.get(i);
             if (element == null || !element.isJsonObject()) {
-                errors.add(entryLabel + ": bundle entry must be a JSON object");
+                errors.add(tipLabel + ": bundle tip must be a JSON object");
                 continue;
             }
-            JsonObject entry = element.getAsJsonObject();
-            Optional<TipId> tipId = resolveBundleEntryId(entry, namespace, filePath, i, entryLabel, errors);
+            JsonObject tipObject = element.getAsJsonObject();
+            Optional<TipId> tipId = resolveBundleTipId(tipObject, namespace, filePath, i, tipLabel, errors);
             if (tipId.isEmpty()) {
                 continue;
             }
-            parseSingleTip(entry, tipId.get(), defaults, sourceType, label, entryLabel, tips, errors);
+            parseSingleTip(tipObject, tipId.get(), defaults, sourceType, label, tipLabel, tips, errors);
         }
     }
 
-    private static Optional<TipId> resolveBundleEntryId(
-            JsonObject entry,
+    private static Optional<TipId> resolveBundleTipId(
+            JsonObject tipObject,
             String namespace,
             String filePath,
             int index,
-            String entryLabel,
+            String tipLabel,
             List<String> errors
     ) {
-        if (!entry.has("id") || entry.get("id").isJsonNull()) {
+        if (!tipObject.has("id") || tipObject.get("id").isJsonNull()) {
             return TipId.tryParse(namespace + ":" + filePath + "#" + index);
         }
-        JsonElement idEl = entry.get("id");
+        JsonElement idEl = tipObject.get("id");
         if (!idEl.isJsonPrimitive() || !idEl.getAsJsonPrimitive().isString()) {
-            errors.add(entryLabel + ": 'id' must be a string");
+            errors.add(tipLabel + ": 'id' must be a string");
             return Optional.empty();
         }
         String rawId = idEl.getAsString().trim();
@@ -206,7 +206,7 @@ public final class TipParser {
                 ? TipId.tryParse(rawId)
                 : TipId.tryParse(namespace + ":" + rawId);
         if (parsed.isEmpty()) {
-            errors.add(entryLabel + ": invalid tip id '" + rawId + "'");
+            errors.add(tipLabel + ": invalid tip id '" + rawId + "'");
         }
         return parsed;
     }
@@ -475,7 +475,7 @@ public final class TipParser {
         Set<String> result = new LinkedHashSet<>();
         for (JsonElement item : el.getAsJsonArray()) {
             if (item == null || !item.isJsonPrimitive() || !item.getAsJsonPrimitive().isString()) {
-                errors.add(contextLabel + "." + key + ": every entry must be a string");
+                errors.add(contextLabel + "." + key + ": every item must be a string");
                 continue;
             }
             String value = item.getAsString().trim();

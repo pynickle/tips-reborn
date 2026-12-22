@@ -57,8 +57,6 @@
   "yacl3.config.tips_reborn:group.position": "Положение и размер",
   "yacl3.config.tips_reborn:group.visuals": "Оформление и управление",
   "yacl3.config.tips_reborn:group.default_screens": "Стандартные экраны",
-  "yacl3.config.tips_reborn:group.screen_filters": "Пользовательские фильтры экранов",
-  "yacl3.config.tips_reborn:group.muted": "Скрытый контент",
   "yacl3.config.tips_reborn:group.periodic_settings": "Периодический показ в игре",
 
   "yacl3.config.tips_reborn:enabled": "Включить Tips Reborn",
@@ -110,7 +108,7 @@
   "yacl3.config.tips_reborn:mutedNamespaces": "Скрытые пространства имён",
   "yacl3.config.tips_reborn:mutedNamespaces.desc": "Список пространств имён источников, советы из которых не будут отображаться.",
   "yacl3.config.tips_reborn:mutedTips": "Скрытые ID советов",
-  "yacl3.config.tips_reborn:mutedTips.desc": "Список конкретных ID советов (namespace:path), исключённых из ротации.",
+  "yacl3.config.tips_reborn:mutedTips.desc": "Список конкретных ID советов (namespace:path), которые не будут отображаться.",
   "yacl3.config.tips_reborn:periodicTipsEnabled": "Включить периодические советы",
   "yacl3.config.tips_reborn:periodicTipsEnabled.desc": "Время от времени показывать совет во время активной игры в мире.",
   "yacl3.config.tips_reborn:periodicIntervalSeconds": "Интервал показа (сек.)",

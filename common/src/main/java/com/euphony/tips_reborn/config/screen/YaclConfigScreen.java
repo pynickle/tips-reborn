@@ -38,11 +38,11 @@ public final class YaclConfigScreen {
 
     public static Screen create(Screen parent) {
         TipsRebornConfig config = TipsRebornConfig.get();
-        TipsRebornConfig defaults = TipsRebornConfig.DEFAULTS;
+        TipsRebornConfig defaults = TipsRebornConfig.defaultSnapshot();
 
         return YetAnotherConfigLib.createBuilder()
                 .title(t("title"))
-                .category(buildGeneralCategory(config, defaults))
+                .category(buildGeneralCategory(config, defaults, parent))
                 .category(buildLayoutCategory(config, defaults))
                 .category(buildScreensCategory(config, defaults))
                 .category(buildPeriodicCategory(config, defaults))
@@ -54,7 +54,11 @@ public final class YaclConfigScreen {
                 .generateScreen(parent);
     }
 
-    private static ConfigCategory buildGeneralCategory(TipsRebornConfig config, TipsRebornConfig defaults) {
+    private static ConfigCategory buildGeneralCategory(
+            TipsRebornConfig config,
+            TipsRebornConfig defaults,
+            Screen grandparent
+    ) {
         return ConfigCategory.createBuilder()
                 .name(t("category.general"))
                 .group(OptionGroup.createBuilder()
@@ -68,7 +72,9 @@ public final class YaclConfigScreen {
                         .option(ButtonOption.createBuilder()
                                 .name(t("openBrowser"))
                                 .description(desc("openBrowser"))
-                                .action((yaclScreen, option) -> Minecraft.getInstance().setScreen(new TipBrowserScreen(yaclScreen)))
+                                .action((yaclScreen, option) -> Minecraft.getInstance().setScreen(
+                                        new TipBrowserScreen(null, () -> YaclConfigScreen.create(grandparent))
+                                ))
                                 .build())
                         .build())
                 .group(OptionGroup.createBuilder()
@@ -86,7 +92,7 @@ public final class YaclConfigScreen {
                                 .description(desc("defaultCycleTimeMs"))
                                 .binding(defaults.defaultCycleTimeMs, () -> config.defaultCycleTimeMs, val -> config.defaultCycleTimeMs = val)
                                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(1500, 60000)
+                                        .range(TipsRebornConfig.MIN_CYCLE_TIME_MS, TipsRebornConfig.MAX_CYCLE_TIME_MS)
                                         .step(500))
                                 .build())
                         .option(Option.<Integer>createBuilder()
@@ -94,7 +100,7 @@ public final class YaclConfigScreen {
                                 .description(desc("minCycleTimeMs"))
                                 .binding(defaults.minCycleTimeMs, () -> config.minCycleTimeMs, val -> config.minCycleTimeMs = val)
                                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(1500, 30000)
+                                        .range(TipsRebornConfig.MIN_CYCLE_TIME_MS, TipsRebornConfig.MAX_MIN_CYCLE_TIME_MS)
                                         .step(500))
                                 .build())
                         .option(Option.<Integer>createBuilder()
@@ -102,7 +108,7 @@ public final class YaclConfigScreen {
                                 .description(desc("maxCycleTimeMs"))
                                 .binding(defaults.maxCycleTimeMs, () -> config.maxCycleTimeMs, val -> config.maxCycleTimeMs = val)
                                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(1500, 60000)
+                                        .range(TipsRebornConfig.MIN_CYCLE_TIME_MS, TipsRebornConfig.MAX_CYCLE_TIME_MS)
                                         .step(500))
                                 .build())
                         .option(Option.<Float>createBuilder()
@@ -110,7 +116,7 @@ public final class YaclConfigScreen {
                                 .description(desc("readingSpeedMultiplier"))
                                 .binding(defaults.readingSpeedMultiplier, () -> config.readingSpeedMultiplier, val -> config.readingSpeedMultiplier = val)
                                 .controller(opt -> FloatSliderControllerBuilder.create(opt)
-                                        .range(0.25f, 3.0f)
+                                        .range(TipsRebornConfig.MIN_READING_SPEED_MULTIPLIER, TipsRebornConfig.MAX_READING_SPEED_MULTIPLIER)
                                         .step(0.05f)
                                         .formatValue(val -> Component.literal(String.format(Locale.ROOT, "%.2fx", val))))
                                 .build())
@@ -136,7 +142,7 @@ public final class YaclConfigScreen {
                                 .description(desc("offsetX"))
                                 .binding(defaults.offsetX, () -> config.offsetX, val -> config.offsetX = val)
                                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(-500, 500)
+                                        .range(TipsRebornConfig.MIN_OFFSET, TipsRebornConfig.MAX_OFFSET)
                                         .step(2))
                                 .build())
                         .option(Option.<Integer>createBuilder()
@@ -144,7 +150,7 @@ public final class YaclConfigScreen {
                                 .description(desc("offsetY"))
                                 .binding(defaults.offsetY, () -> config.offsetY, val -> config.offsetY = val)
                                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(-500, 500)
+                                        .range(TipsRebornConfig.MIN_OFFSET, TipsRebornConfig.MAX_OFFSET)
                                         .step(2))
                                 .build())
                         .option(Option.<Float>createBuilder()
@@ -152,7 +158,7 @@ public final class YaclConfigScreen {
                                 .description(desc("maxWidthPercent"))
                                 .binding(defaults.maxWidthPercent, () -> config.maxWidthPercent, val -> config.maxWidthPercent = val)
                                 .controller(opt -> FloatSliderControllerBuilder.create(opt)
-                                        .range(0.15f, 0.90f)
+                                        .range(TipsRebornConfig.MIN_MAX_WIDTH_PERCENT, TipsRebornConfig.MAX_MAX_WIDTH_PERCENT)
                                         .step(0.05f)
                                         .formatValue(val -> Component.literal(Math.round(val * 100.0f) + "%")))
                                 .build())
@@ -292,7 +298,7 @@ public final class YaclConfigScreen {
                                 .description(desc("periodicIntervalSeconds"))
                                 .binding(defaults.periodicIntervalSeconds, () -> config.periodicIntervalSeconds, val -> config.periodicIntervalSeconds = val)
                                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)
-                                        .range(30, 7200)
+                                        .range(TipsRebornConfig.MIN_PERIODIC_INTERVAL_SECONDS, TipsRebornConfig.MAX_PERIODIC_INTERVAL_SECONDS)
                                         .step(30))
                                 .build())
                         .option(Option.<PeriodicTipStyle>createBuilder()

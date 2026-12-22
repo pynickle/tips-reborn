@@ -118,6 +118,23 @@ class TipLayoutCalculatorTest {
         assertEquals(Optional.empty(), noControls.hitTestControl(noControls.cardRect().x() + 5, noControls.cardRect().y() + 5));
     }
 
+    @Test
+    void calculateAtAndMaxTitleWidthMatchSharedGeometry() {
+        int maxText = 240;
+        int titleWithoutControls = TipLayoutCalculator.computeMaxTitleWidth(maxText, false);
+        int titleWithControls = TipLayoutCalculator.computeMaxTitleWidth(maxText, true);
+        assertEquals(maxText, titleWithoutControls);
+        assertTrue(titleWithControls < titleWithoutControls);
+
+        TipLayoutCalculator.LayoutResult fixed = TipLayoutCalculator.calculateAt(20, 40, 220, 9, 27, true);
+        assertEquals(20, fixed.cardRect().x());
+        assertEquals(40, fixed.cardRect().y());
+        assertEquals(220, fixed.cardRect().width());
+        assertTrue(fixed.controlRects().isEmpty());
+        assertTrue(fixed.progressBarRect().width() > 0);
+        assertTrue(fixed.progressBarRect().bottom() <= fixed.cardRect().bottom());
+    }
+
     private static TipLayoutCalculator.LayoutResult calc(int sw, int sh, TipAnchor anchor, int offX, int offY) {
         return TipLayoutCalculator.calculate(
                 sw, sh, anchor, offX, offY, 0.35f,

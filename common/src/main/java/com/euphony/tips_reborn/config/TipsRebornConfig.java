@@ -23,26 +23,48 @@ import java.util.Objects;
 import java.util.Set;
 
 public class TipsRebornConfig {
+    public static final int DEFAULT_CYCLE_TIME_MS = 7000;
+    public static final int MIN_CYCLE_TIME_MS = 1500;
+    public static final int MAX_CYCLE_TIME_MS = 60000;
+    public static final int DEFAULT_MIN_CYCLE_TIME_MS = 4000;
+    public static final int MAX_MIN_CYCLE_TIME_MS = 30000;
+    public static final int DEFAULT_MAX_CYCLE_TIME_MS = 15000;
+
+    public static final float DEFAULT_READING_SPEED_MULTIPLIER = 1.0f;
+    public static final float MIN_READING_SPEED_MULTIPLIER = 0.25f;
+    public static final float MAX_READING_SPEED_MULTIPLIER = 3.0f;
+
+    public static final int DEFAULT_OFFSET_X = 10;
+    public static final int DEFAULT_OFFSET_Y = 10;
+    public static final int MIN_OFFSET = -500;
+    public static final int MAX_OFFSET = 500;
+
+    public static final float DEFAULT_MAX_WIDTH_PERCENT = 0.35f;
+    public static final float MIN_MAX_WIDTH_PERCENT = 0.15f;
+    public static final float MAX_MAX_WIDTH_PERCENT = 0.90f;
+
+    public static final int DEFAULT_PERIODIC_INTERVAL_SECONDS = 600;
+    public static final int MIN_PERIODIC_INTERVAL_SECONDS = 30;
+    public static final int MAX_PERIODIC_INTERVAL_SECONDS = 7200;
+
     private static final Gson GSON = new GsonBuilder()
             .setPrettyPrinting()
             .disableHtmlEscaping()
             .create();
 
-    public static final TipsRebornConfig DEFAULTS = new TipsRebornConfig();
-
     private static volatile TipsRebornConfig instance;
 
     public boolean enabled = true;
     public CyclePolicy cycleMode = CyclePolicy.DYNAMIC;
-    public int defaultCycleTimeMs = 7000;
-    public int minCycleTimeMs = 4000;
-    public int maxCycleTimeMs = 15000;
-    public float readingSpeedMultiplier = 1.0f;
+    public int defaultCycleTimeMs = DEFAULT_CYCLE_TIME_MS;
+    public int minCycleTimeMs = DEFAULT_MIN_CYCLE_TIME_MS;
+    public int maxCycleTimeMs = DEFAULT_MAX_CYCLE_TIME_MS;
+    public float readingSpeedMultiplier = DEFAULT_READING_SPEED_MULTIPLIER;
 
     public TipAnchor anchor = TipAnchor.BOTTOM_LEFT;
-    public int offsetX = 10;
-    public int offsetY = 10;
-    public float maxWidthPercent = 0.35f;
+    public int offsetX = DEFAULT_OFFSET_X;
+    public int offsetY = DEFAULT_OFFSET_Y;
+    public float maxWidthPercent = DEFAULT_MAX_WIDTH_PERCENT;
 
     public boolean showBackgroundCard = true;
     public boolean enableFadeAnimation = true;
@@ -62,13 +84,20 @@ public class TipsRebornConfig {
     public Set<String> mutedTips = new LinkedHashSet<>();
 
     public boolean periodicTipsEnabled = false;
-    public int periodicIntervalSeconds = 600;
+    public int periodicIntervalSeconds = DEFAULT_PERIODIC_INTERVAL_SECONDS;
     public PeriodicTipStyle periodicStyle = PeriodicTipStyle.CHAT;
 
     private static final class PlatformPaths {
         static final Path CONFIG_DIR = Platform.getConfigFolder().resolve(TipsReborn.MOD_ID);
         static final Path CONFIG_FILE = CONFIG_DIR.resolve("config.json");
         static final Path LOCAL_TIPS_DIR = CONFIG_DIR.resolve("tips");
+    }
+
+    /**
+     * Returns a fresh default configuration instance so default collections can never be mutated across callers.
+     */
+    public static TipsRebornConfig defaultSnapshot() {
+        return new TipsRebornConfig();
     }
 
     public static Path getConfigDir() {
@@ -169,26 +198,30 @@ public class TipsRebornConfig {
         if (cycleMode == null) {
             cycleMode = CyclePolicy.DYNAMIC;
         }
-        defaultCycleTimeMs = clampInt(defaultCycleTimeMs, 1500, 60000);
-        minCycleTimeMs = clampInt(minCycleTimeMs, 1500, 30000);
-        maxCycleTimeMs = clampInt(maxCycleTimeMs, minCycleTimeMs, 60000);
+        defaultCycleTimeMs = clampInt(defaultCycleTimeMs, MIN_CYCLE_TIME_MS, MAX_CYCLE_TIME_MS);
+        minCycleTimeMs = clampInt(minCycleTimeMs, MIN_CYCLE_TIME_MS, MAX_MIN_CYCLE_TIME_MS);
+        maxCycleTimeMs = clampInt(maxCycleTimeMs, minCycleTimeMs, MAX_CYCLE_TIME_MS);
 
         if (!Float.isFinite(readingSpeedMultiplier)) {
-            readingSpeedMultiplier = 1.0f;
+            readingSpeedMultiplier = DEFAULT_READING_SPEED_MULTIPLIER;
         } else {
-            readingSpeedMultiplier = clampFloat(readingSpeedMultiplier, 0.25f, 3.0f);
+            readingSpeedMultiplier = clampFloat(
+                    readingSpeedMultiplier,
+                    MIN_READING_SPEED_MULTIPLIER,
+                    MAX_READING_SPEED_MULTIPLIER
+            );
         }
 
         if (anchor == null) {
             anchor = TipAnchor.BOTTOM_LEFT;
         }
-        offsetX = clampInt(offsetX, -500, 500);
-        offsetY = clampInt(offsetY, -500, 500);
+        offsetX = clampInt(offsetX, MIN_OFFSET, MAX_OFFSET);
+        offsetY = clampInt(offsetY, MIN_OFFSET, MAX_OFFSET);
 
         if (!Float.isFinite(maxWidthPercent)) {
-            maxWidthPercent = 0.35f;
+            maxWidthPercent = DEFAULT_MAX_WIDTH_PERCENT;
         } else {
-            maxWidthPercent = clampFloat(maxWidthPercent, 0.15f, 0.90f);
+            maxWidthPercent = clampFloat(maxWidthPercent, MIN_MAX_WIDTH_PERCENT, MAX_MAX_WIDTH_PERCENT);
         }
 
         screenWhitelist = cleanList(screenWhitelist);
@@ -196,7 +229,11 @@ public class TipsRebornConfig {
         mutedNamespaces = cleanSet(mutedNamespaces);
         mutedTips = cleanSet(mutedTips);
 
-        periodicIntervalSeconds = clampInt(periodicIntervalSeconds, 30, 7200);
+        periodicIntervalSeconds = clampInt(
+                periodicIntervalSeconds,
+                MIN_PERIODIC_INTERVAL_SECONDS,
+                MAX_PERIODIC_INTERVAL_SECONDS
+        );
         if (periodicStyle == null) {
             periodicStyle = PeriodicTipStyle.CHAT;
         }
@@ -207,7 +244,11 @@ public class TipsRebornConfig {
         if (tipId == null) {
             return false;
         }
-        return isNamespaceMuted(tipId.namespace()) || (mutedTips != null && mutedTips.contains(tipId.toString()));
+        return isNamespaceMuted(tipId.namespace()) || isTipMuted(tipId);
+    }
+
+    public boolean isTipMuted(TipId tipId) {
+        return tipId != null && mutedTips != null && mutedTips.contains(tipId.toString());
     }
 
     public boolean isNamespaceMuted(String namespace) {

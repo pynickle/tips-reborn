@@ -9,8 +9,4 @@ public interface TipsRebornPlatform {
     boolean isModLoaded(String modId);
 
     Set<String> getLoadedModIds();
-
-    String getModDisplayName(String modId);
-
-    PlatformType getPlatformType();
 }

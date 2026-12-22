@@ -14,22 +14,29 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
+import java.util.Set;
 import java.util.function.Function;
 
 public final class TipBagScheduler {
     private static final int MAX_HISTORY_SIZE = 64;
+    private static final int MAX_CONTEXT_BAGS = 32;
     private static final double BASE_DYNAMIC_MS = 2000.0;
     private static final double MS_PER_WORD = 300.0;
     private static final double MS_PER_CJK_CHAR = 220.0;
 
     private final Random random;
-    private final List<TipId> bag = new ArrayList<>();
+    private final Map<Set<TipId>, List<TipId>> contextBags = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Set<TipId>, List<TipId>> eldest) {
+            return size() > MAX_CONTEXT_BAGS;
+        }
+    };
     private final Deque<TipId> history = new ArrayDeque<>();
     private final Deque<TipId> forwardStack = new ArrayDeque<>();
 
     private TipDefinition currentTip;
     private long elapsedMs;
-    private long currentDurationMs = TipsRebornConfig.DEFAULTS.defaultCycleTimeMs;
+    private long currentDurationMs = TipsRebornConfig.DEFAULT_CYCLE_TIME_MS;
     private boolean userPaused;
     private boolean hovered;
 
@@ -90,12 +97,12 @@ public final class TipBagScheduler {
     }
 
     public void reset() {
-        bag.clear();
+        contextBags.clear();
         history.clear();
         forwardStack.clear();
         currentTip = null;
         elapsedMs = 0L;
-        currentDurationMs = TipsRebornConfig.DEFAULTS.defaultCycleTimeMs;
+        currentDurationMs = TipsRebornConfig.DEFAULT_CYCLE_TIME_MS;
     }
 
     public TipDefinition syncEligible(List<TipDefinition> eligible) {
@@ -194,7 +201,7 @@ public final class TipBagScheduler {
         if (tip != null && tip.cycleTimeMs() != null && tip.cycleTimeMs() > 0) {
             return tip.cycleTimeMs();
         }
-        TipsRebornConfig cfg = config == null ? TipsRebornConfig.DEFAULTS : config;
+        TipsRebornConfig cfg = config == null ? TipsRebornConfig.defaultSnapshot() : config;
         if (cfg.cycleMode == CyclePolicy.FIXED) {
             return cfg.defaultCycleTimeMs;
         }
@@ -227,9 +234,9 @@ public final class TipBagScheduler {
         double baseMs = BASE_DYNAMIC_MS + (words * MS_PER_WORD) + (cjkChars * MS_PER_CJK_CHAR);
         float multiplier = (Float.isFinite(cfg.readingSpeedMultiplier) && cfg.readingSpeedMultiplier > 0.0f)
                 ? cfg.readingSpeedMultiplier
-                : 1.0f;
-        long scaled = Math.round(baseMs / multiplier);
-        int min = Math.max(1500, cfg.minCycleTimeMs);
+                : TipsRebornConfig.DEFAULT_READING_SPEED_MULTIPLIER;
+        long scaled = Math.round(baseMs * multiplier);
+        int min = Math.max(TipsRebornConfig.MIN_CYCLE_TIME_MS, cfg.minCycleTimeMs);
         int max = Math.max(min, cfg.maxCycleTimeMs);
         return (int) Math.max(min, Math.min(max, scaled));
     }
@@ -277,20 +284,25 @@ public final class TipBagScheduler {
             Map<TipId, TipDefinition> eligibleById,
             TipId avoidImmediateRepeat
     ) {
-        TipDefinition fromExisting = removeFirstEligibleFromBag(eligibleById, avoidImmediateRepeat, eligibleById.size() > 1);
+        Set<TipId> contextKey = Set.copyOf(eligibleById.keySet());
+        List<TipId> bag = contextBags.computeIfAbsent(contextKey, ignored -> new ArrayList<>());
+
+        boolean enforceAvoid = eligibleById.size() > 1;
+        TipDefinition fromExisting = removeFirstEligibleFromBag(bag, eligibleById, avoidImmediateRepeat, enforceAvoid);
         if (fromExisting != null) {
             return fromExisting;
         }
 
-        refillBag(eligible, avoidImmediateRepeat);
-        TipDefinition fromRefilled = removeFirstEligibleFromBag(eligibleById, avoidImmediateRepeat, eligibleById.size() > 1);
+        refillBag(bag, eligibleById, avoidImmediateRepeat);
+        TipDefinition fromRefilled = removeFirstEligibleFromBag(bag, eligibleById, avoidImmediateRepeat, enforceAvoid);
         if (fromRefilled != null) {
             return fromRefilled;
         }
         return eligible.get(0);
     }
 
-    private TipDefinition removeFirstEligibleFromBag(
+    private static TipDefinition removeFirstEligibleFromBag(
+            List<TipId> bag,
             Map<TipId, TipDefinition> eligibleById,
             TipId avoidId,
             boolean enforceAvoid
@@ -310,9 +322,9 @@ public final class TipBagScheduler {
         return null;
     }
 
-    private void refillBag(List<TipDefinition> eligible, TipId avoidFirstId) {
+    private void refillBag(List<TipId> bag, Map<TipId, TipDefinition> eligibleById, TipId avoidFirstId) {
         bag.clear();
-        List<TipDefinition> remaining = new ArrayList<>(indexById(eligible).values());
+        List<TipDefinition> remaining = new ArrayList<>(eligibleById.values());
         if (remaining.isEmpty()) {
             return;
         }

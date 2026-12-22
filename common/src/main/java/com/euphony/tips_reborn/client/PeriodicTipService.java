@@ -49,7 +49,7 @@ public final class PeriodicTipService {
             return;
         }
 
-        int intervalTicks = Math.max(30, config.periodicIntervalSeconds) * 20;
+        int intervalTicks = Math.max(TipsRebornConfig.MIN_PERIODIC_INTERVAL_SECONDS, config.periodicIntervalSeconds) * 20;
         tickCounter++;
         if (tickCounter < intervalTicks) {
             return;
@@ -81,9 +81,10 @@ public final class PeriodicTipService {
                     resolved.body()
             ));
         } else {
-            MutableComponent message = Component.translatable("text.tips_reborn.periodic.prefix")
-                    .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
-                    .append(Component.literal(" ").withStyle(ChatFormatting.RESET))
+            MutableComponent message = Component.empty()
+                    .append(Component.translatable("text.tips_reborn.periodic.prefix")
+                            .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
+                    .append(Component.literal(" "))
                     .append(resolved.body().copy());
             minecraft.gui.getChat().addMessage(message);
         }

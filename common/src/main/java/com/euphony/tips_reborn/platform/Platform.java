@@ -1,33 +1,28 @@
 package com.euphony.tips_reborn.platform;
 
 import java.nio.file.Path;
+import java.util.ServiceLoader;
 import java.util.Set;
 
 public final class Platform {
+    private static final class Holder {
+        static final TipsRebornPlatform INSTANCE = ServiceLoader.load(TipsRebornPlatform.class)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("No Tips Reborn platform service found"));
+    }
+
     private Platform() {
     }
 
     public static Path getConfigFolder() {
-        return PlatformServices.getPlatform().getConfigDirectory();
+        return Holder.INSTANCE.getConfigDirectory();
     }
 
     public static boolean isModLoaded(String modId) {
-        return PlatformServices.getPlatform().isModLoaded(modId);
-    }
-
-    public static boolean isFabric() {
-        return PlatformServices.getPlatform().getPlatformType() == PlatformType.FABRIC;
-    }
-
-    public static boolean isNeoForge() {
-        return PlatformServices.getPlatform().getPlatformType() == PlatformType.NEOFORGE;
+        return Holder.INSTANCE.isModLoaded(modId);
     }
 
     public static Set<String> getModIds() {
-        return PlatformServices.getPlatform().getLoadedModIds();
-    }
-
-    public static String getModDisplayName(String modId) {
-        return PlatformServices.getPlatform().getModDisplayName(modId);
+        return Holder.INSTANCE.getLoadedModIds();
     }
 }

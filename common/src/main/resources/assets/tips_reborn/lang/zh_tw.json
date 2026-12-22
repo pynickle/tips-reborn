@@ -57,8 +57,6 @@
   "yacl3.config.tips_reborn:group.position": "位置與尺寸",
   "yacl3.config.tips_reborn:group.visuals": "視覺樣式與控制",
   "yacl3.config.tips_reborn:group.default_screens": "內建畫面開關",
-  "yacl3.config.tips_reborn:group.screen_filters": "自訂畫面篩選",
-  "yacl3.config.tips_reborn:group.muted": "已隱藏內容",
   "yacl3.config.tips_reborn:group.periodic_settings": "遊戲內定時推播",
 
   "yacl3.config.tips_reborn:enabled": "啟用 Tips Reborn",
@@ -110,7 +108,7 @@
   "yacl3.config.tips_reborn:mutedNamespaces": "已隱藏的命名空間",
   "yacl3.config.tips_reborn:mutedNamespaces.desc": "不再顯示提示的來源命名空間清單。",
   "yacl3.config.tips_reborn:mutedTips": "已隱藏的提示 ID",
-  "yacl3.config.tips_reborn:mutedTips.desc": "自輪播中排除的特定提示 ID（namespace:path）清單。",
+  "yacl3.config.tips_reborn:mutedTips.desc": "不予顯示的特定提示 ID（namespace:path）清單。",
   "yacl3.config.tips_reborn:periodicTipsEnabled": "啟用遊戲內定時提示",
   "yacl3.config.tips_reborn:periodicTipsEnabled.desc": "在世界中遊玩時定期推送一則提示。",
   "yacl3.config.tips_reborn:periodicIntervalSeconds": "定時推播間隔（秒）",

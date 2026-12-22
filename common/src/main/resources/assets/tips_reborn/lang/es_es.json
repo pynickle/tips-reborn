@@ -57,8 +57,6 @@
   "yacl3.config.tips_reborn:group.position": "Posición y tamaño",
   "yacl3.config.tips_reborn:group.visuals": "Estilo visual y controles",
   "yacl3.config.tips_reborn:group.default_screens": "Pantallas integradas",
-  "yacl3.config.tips_reborn:group.screen_filters": "Filtros de pantallas personalizados",
-  "yacl3.config.tips_reborn:group.muted": "Contenido silenciado",
   "yacl3.config.tips_reborn:group.periodic_settings": "Envío periódico en partida",
 
   "yacl3.config.tips_reborn:enabled": "Activar Tips Reborn",
@@ -110,7 +108,7 @@
   "yacl3.config.tips_reborn:mutedNamespaces": "Espacios de nombres silenciados",
   "yacl3.config.tips_reborn:mutedNamespaces.desc": "Lista de espacios de nombres cuyas fuentes no mostrarán consejos.",
   "yacl3.config.tips_reborn:mutedTips": "IDs de consejos silenciados",
-  "yacl3.config.tips_reborn:mutedTips.desc": "Lista de IDs concretos de consejos (namespace:path) excluidos de la rotación.",
+  "yacl3.config.tips_reborn:mutedTips.desc": "Lista de IDs concretos de consejos (namespace:path) que no se mostrarán.",
   "yacl3.config.tips_reborn:periodicTipsEnabled": "Activar consejos periódicos",
   "yacl3.config.tips_reborn:periodicTipsEnabled.desc": "Envía un consejo de vez en cuando mientras juegas en un mundo.",
   "yacl3.config.tips_reborn:periodicIntervalSeconds": "Intervalo periódico (segundos)",

@@ -82,6 +82,35 @@ class DisplayConditionEvaluatorTest {
     }
 
     @Test
+    void screensConditionWithOnlyNoneOfStillRequiresDefaultScreen() {
+        DisplayConditionSet excludeDeathOnly = DisplayConditionSet.builder()
+                .screens(RuleGroup.noneOf("minecraft:death"))
+                .build();
+
+        ConditionContext pauseCtx = ConditionContext.builder()
+                .screenTarget(ScreenTarget.of(true, Set.of("minecraft:pause"), Set.of("PauseScreen")))
+                .build();
+        ConditionContext deathCtx = ConditionContext.builder()
+                .screenTarget(ScreenTarget.of(true, Set.of("minecraft:death"), Set.of("DeathScreen")))
+                .build();
+        ConditionContext titleCtx = ConditionContext.builder()
+                .screenTarget(ScreenTarget.of(false, Set.of("minecraft:title"), Set.of("TitleScreen")))
+                .build();
+        ConditionContext chatCtx = ConditionContext.builder()
+                .screenTarget(ScreenTarget.of(false, Set.of("minecraft:chat"), Set.of("ChatScreen")))
+                .build();
+        ConditionContext nullScreenCtx = ConditionContext.builder()
+                .inWorld(true)
+                .build();
+
+        assertTrue(evaluator.evaluate(excludeDeathOnly, pauseCtx, Map.of()));
+        assertFalse(evaluator.evaluate(excludeDeathOnly, deathCtx, Map.of()));
+        assertFalse(evaluator.evaluate(excludeDeathOnly, titleCtx, Map.of()));
+        assertFalse(evaluator.evaluate(excludeDeathOnly, chatCtx, Map.of()));
+        assertTrue(evaluator.evaluate(excludeDeathOnly, nullScreenCtx, Map.of()));
+    }
+
+    @Test
     void modLoadedEvaluatesAnyAllAndNoneRules() {
         ConditionContext ctx = ConditionContext.builder()
                 .loadedModIds(Set.of("minecraft", "tips_reborn", "jei", "jade"))
@@ -138,6 +167,7 @@ class DisplayConditionEvaluatorTest {
                 .biomeId("minecraft:dark_forest")
                 .biomeTags(Set.of("minecraft:is_forest", "minecraft:is_overworld"))
                 .dimensionId("minecraft:the_nether")
+                .dimensionTypeId("modpack:custom_nether_type")
                 .dimensionTags(Set.of("c:nether"))
                 .build();
 
@@ -171,6 +201,23 @@ class DisplayConditionEvaluatorTest {
         ));
         assertTrue(evaluator.evaluate(
                 DisplayConditionSet.builder().dimensions(RuleGroup.anyOf("~.*nether$")).build(),
+                ctx, Map.of()
+        ));
+        // dimensionTypeId matching (exact ID, namespace, regex)
+        assertTrue(evaluator.evaluate(
+                DisplayConditionSet.builder().dimensions(RuleGroup.anyOf("modpack:custom_nether_type")).build(),
+                ctx, Map.of()
+        ));
+        assertTrue(evaluator.evaluate(
+                DisplayConditionSet.builder().dimensions(RuleGroup.anyOf("modpack")).build(),
+                ctx, Map.of()
+        ));
+        assertTrue(evaluator.evaluate(
+                DisplayConditionSet.builder().dimensions(RuleGroup.anyOf("~^modpack:.*_type$")).build(),
+                ctx, Map.of()
+        ));
+        assertFalse(evaluator.evaluate(
+                DisplayConditionSet.builder().dimensions(RuleGroup.noneOf("modpack:custom_nether_type")).build(),
                 ctx, Map.of()
         ));
         // Invalid regex fails gracefully without throwing
@@ -226,5 +273,23 @@ class DisplayConditionEvaluatorTest {
 
         assertTrue(evaluator.evaluate(cond, ctx, Map.of("example:always_when_true", custom)));
         assertFalse(evaluator.evaluate(cond, ctx, Map.of()));
+        assertFalse(evaluator.evaluate(cond, ctx));
+    }
+
+    @Test
+    void conditionContextReusesPreFrozenCleanSetsWithoutReallocating() {
+        Set<String> frozenMods = ConditionContext.freezeClean(Set.of(" tips_reborn ", "jei", "   "));
+        Set<String> frozenAdv = ConditionContext.freezeClean(Set.of("minecraft:story/root"));
+
+        assertEquals(Set.of("tips_reborn", "jei"), frozenMods);
+        assertThrows(UnsupportedOperationException.class, () -> frozenMods.add("other"));
+
+        ConditionContext ctx = ConditionContext.builder()
+                .loadedModIds(frozenMods)
+                .completedAdvancements(frozenAdv)
+                .build();
+
+        assertSame(frozenMods, ctx.loadedModIds());
+        assertSame(frozenAdv, ctx.completedAdvancements());
     }
 }

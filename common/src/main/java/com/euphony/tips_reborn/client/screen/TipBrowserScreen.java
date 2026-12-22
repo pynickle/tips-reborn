@@ -1,9 +1,10 @@
 package com.euphony.tips_reborn.client.screen;
 
+import com.euphony.tips_reborn.client.TipCardRenderer;
 import com.euphony.tips_reborn.client.TipComponentResolver;
 import com.euphony.tips_reborn.client.TipManager;
-import com.euphony.tips_reborn.client.TipRenderer;
 import com.euphony.tips_reborn.config.TipsRebornConfig;
+import com.euphony.tips_reborn.config.screen.MissingYaclScreen;
 import com.euphony.tips_reborn.model.ConditionContext;
 import com.euphony.tips_reborn.model.TipCategory;
 import com.euphony.tips_reborn.model.TipDefinition;
@@ -11,7 +12,6 @@ import com.euphony.tips_reborn.model.TipId;
 import com.euphony.tips_reborn.service.TipBagScheduler;
 import com.euphony.tips_reborn.service.TipLayoutCalculator;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.LayoutResult;
-import com.euphony.tips_reborn.service.TipLayoutCalculator.Rect;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -19,6 +19,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -28,8 +29,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Pure vanilla two-pane screen for searching, filtering, previewing, inspecting live
@@ -39,8 +40,10 @@ public final class TipBrowserScreen extends Screen {
     private static final int TOP_BAR_HEIGHT = 54;
     private static final int BOTTOM_BAR_HEIGHT = 34;
     private static final int PADDING = 10;
+    private static final int METADATA_RESERVE_HEIGHT = 76;
 
-    private final Screen parent;
+    private final Screen contextScreen;
+    private final Supplier<Screen> onCloseScreenSupplier;
 
     private ConditionContext liveContext = ConditionContext.EMPTY;
     private String searchQuery = "";
@@ -68,6 +71,7 @@ public final class TipBrowserScreen extends Screen {
     private int contentBottom;
 
     private LayoutResult previewLayout;
+    private int previewClipBottom;
     private List<FormattedCharSequence> previewTitleLines = List.of();
     private List<FormattedCharSequence> previewBodyLines = List.of();
 
@@ -75,13 +79,18 @@ public final class TipBrowserScreen extends Screen {
     private long statusFeedbackUntilMs;
 
     public TipBrowserScreen(Screen parent) {
+        this(parent, () -> parent);
+    }
+
+    public TipBrowserScreen(Screen contextScreen, Supplier<Screen> onCloseScreenSupplier) {
         super(Component.translatable("gui.tips_reborn.browser.title"));
-        this.parent = parent;
+        this.contextScreen = resolveContextScreen(contextScreen);
+        this.onCloseScreenSupplier = onCloseScreenSupplier != null ? onCloseScreenSupplier : () -> null;
     }
 
     @Override
     protected void init() {
-        this.liveContext = TipManager.INSTANCE.buildContext(this.minecraft, this.parent);
+        this.liveContext = TipManager.INSTANCE.buildContext(this.minecraft, this.contextScreen);
         rebuildFilterOptions();
 
         this.contentTop = TOP_BAR_HEIGHT;
@@ -180,6 +189,13 @@ public final class TipBrowserScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+        // Draw right-pane panel and border during background pass so mute buttons render cleanly on top
+        renderRightPaneBackground(graphics);
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
 
@@ -202,8 +218,8 @@ public final class TipBrowserScreen extends Screen {
             );
         }
 
-        // Right detail / preview pane
-        renderRightPane(graphics, mouseX, mouseY);
+        // Right detail / preview pane contents (panel backdrop already drawn in renderBackground)
+        renderRightPaneContent(graphics, mouseX, mouseY);
 
         // Optional reload toast text in bottom bar
         if (this.statusFeedback != null && Util.getMillis() < this.statusFeedbackUntilMs) {
@@ -213,27 +229,19 @@ public final class TipBrowserScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && this.previewLayout != null && this.previewLayout.isPointInsideCard(mouseX, mouseY)) {
-            Style clicked = TipRenderer.findClickedStyle(
+        if (button == 0
+                && this.previewLayout != null
+                && mouseY < this.previewClipBottom
+                && this.previewLayout.isPointInsideCard(mouseX, mouseY)) {
+            Style clicked = TipCardRenderer.findClickedStyle(
                     this.font,
+                    this.previewLayout,
                     this.previewTitleLines,
-                    this.previewLayout.titleX(),
-                    this.previewLayout.titleY(),
+                    this.previewBodyLines,
                     mouseX,
                     mouseY
             );
-            if (clicked == null) {
-                clicked = TipRenderer.findClickedStyle(
-                        this.font,
-                        this.previewBodyLines,
-                        this.previewLayout.textX(),
-                        this.previewLayout.textY(),
-                        mouseX,
-                        mouseY
-                );
-            }
-            if (clicked != null && clicked.getClickEvent() != null) {
-                this.handleComponentClicked(clicked);
+            if (TipCardRenderer.handleComponentClickedSafely(this, clicked)) {
                 return true;
             }
         }
@@ -243,26 +251,32 @@ public final class TipBrowserScreen extends Screen {
     @Override
     public void onClose() {
         if (this.minecraft != null) {
-            this.minecraft.setScreen(this.parent);
+            this.minecraft.setScreen(this.onCloseScreenSupplier.get());
         }
     }
 
-    private void renderRightPane(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void renderRightPaneBackground(GuiGraphics graphics) {
+        int paneX = this.rightPaneX;
+        int paneY = this.contentTop;
+        int paneW = this.rightPaneWidth;
+        int paneH = Math.max(40, this.contentBottom - this.contentTop);
+        if (paneW <= 0 || paneH <= 0) {
+            return;
+        }
+        graphics.fill(paneX, paneY, paneX + paneW, paneY + paneH, 0xAA10131A);
+        graphics.renderOutline(paneX, paneY, paneW, paneH, 0xFF333A4A);
+    }
+
+    private void renderRightPaneContent(GuiGraphics graphics, int mouseX, int mouseY) {
         int paneX = this.rightPaneX;
         int paneY = this.contentTop;
         int paneW = this.rightPaneWidth;
         int paneH = Math.max(40, this.contentBottom - this.contentTop);
 
-        // Subtle panel frame
-        graphics.fill(paneX, paneY, paneX + paneW, paneY + paneH, 0xAA10131A);
-        graphics.fill(paneX, paneY, paneX + paneW, paneY + 1, 0xFF333A4A);
-        graphics.fill(paneX, paneY + paneH - 1, paneX + paneW, paneY + paneH, 0xFF333A4A);
-        graphics.fill(paneX, paneY, paneX + 1, paneY + paneH, 0xFF333A4A);
-        graphics.fill(paneX + paneW - 1, paneY, paneX + paneW, paneY + paneH, 0xFF333A4A);
-
         TipDefinition selected = getSelectedTip();
         if (selected == null) {
             this.previewLayout = null;
+            this.previewClipBottom = paneY;
             this.previewTitleLines = List.of();
             this.previewBodyLines = List.of();
             Component empty = Component.translatable("gui.tips_reborn.browser.empty");
@@ -286,7 +300,7 @@ public final class TipBrowserScreen extends Screen {
         );
         cursorY += 14;
 
-        // Live styled tip card preview
+        // Live styled tip card preview (clipped cleanly above metadata and action buttons)
         TipComponentResolver.ResolvedTip resolved = TipComponentResolver.resolve(selected);
         int cardMaxTextW = Math.max(40, innerW - TipLayoutCalculator.CARD_PADDING_X * 2);
         List<FormattedCharSequence> titleLines = this.font.split(resolved.title(), cardMaxTextW);
@@ -294,32 +308,25 @@ public final class TipBrowserScreen extends Screen {
 
         int titleH = titleLines.size() * this.font.lineHeight;
         int bodyH = bodyLines.size() * this.font.lineHeight;
-        int headerGap = (titleH > 0 && bodyH > 0) ? TipLayoutCalculator.TITLE_BODY_GAP : 0;
-        int progressSection = config.showProgressBar
-                ? (TipLayoutCalculator.PROGRESS_BAR_GAP + TipLayoutCalculator.PROGRESS_BAR_HEIGHT)
-                : 0;
-        int cardHeight = TipLayoutCalculator.CARD_PADDING_Y * 2 + titleH + headerGap + bodyH + progressSection;
 
-        Rect cardRect = new Rect(innerX, cursorY, innerW, cardHeight);
-        int titleX = cardRect.x() + TipLayoutCalculator.CARD_PADDING_X;
-        int titleY = cardRect.y() + TipLayoutCalculator.CARD_PADDING_Y;
-        int textX = titleX;
-        int textY = titleY + titleH + headerGap;
-        Rect barRect = config.showProgressBar
-                ? new Rect(
-                titleX,
-                cardRect.bottom() - TipLayoutCalculator.CARD_PADDING_Y - TipLayoutCalculator.PROGRESS_BAR_HEIGHT,
-                Math.max(1, innerW - TipLayoutCalculator.CARD_PADDING_X * 2),
-                TipLayoutCalculator.PROGRESS_BAR_HEIGHT
-        )
-                : new Rect(titleX, cardRect.bottom(), 0, 0);
+        LayoutResult preview = TipLayoutCalculator.calculateAt(
+                innerX,
+                cursorY,
+                innerW,
+                titleH,
+                bodyH,
+                config.showProgressBar
+        );
+        int metaLimitY = this.contentBottom - 32;
+        int maxPreviewBottom = Math.max(cursorY + 20, metaLimitY - METADATA_RESERVE_HEIGHT);
 
-        LayoutResult preview = new LayoutResult(cardRect, titleX, titleY, textX, textY, barRect, Map.of());
         this.previewLayout = preview;
+        this.previewClipBottom = Math.min(preview.cardRect().bottom(), maxPreviewBottom);
         this.previewTitleLines = titleLines;
         this.previewBodyLines = bodyLines;
 
-        TipRenderer.renderCard(
+        graphics.enableScissor(innerX, cursorY, innerX + innerW, maxPreviewBottom);
+        TipCardRenderer.renderCard(
                 graphics,
                 this.font,
                 preview,
@@ -329,22 +336,26 @@ public final class TipBrowserScreen extends Screen {
                 config.showBackgroundCard,
                 config.showProgressBar,
                 0.35f,
-                false,
+                0.0f,
                 false,
                 1.0f,
                 mouseX,
                 mouseY
         );
+        graphics.disableScissor();
 
-        cursorY = cardRect.bottom() + 12;
+        cursorY = this.previewClipBottom + 10;
 
         // Metadata section
-        int metaLimitY = this.contentBottom - 34;
         if (cursorY < metaLimitY) {
-            // ID / Source
-            Component sourceLine = Component.translatable("gui.tips_reborn.browser.source", selected.id().toString());
-            drawTruncatedLine(graphics, sourceLine, innerX, cursorY, innerW, 0xD0D6E2);
-            cursorY += 13;
+            drawTruncatedLine(graphics, Component.literal(selected.id().toString()), innerX, cursorY, innerW, 0xEAECEF);
+            cursorY += 12;
+        }
+
+        if (cursorY < metaLimitY) {
+            Component sourceLine = Component.translatable("gui.tips_reborn.browser.source", formatSource(selected));
+            drawTruncatedLine(graphics, sourceLine, innerX, cursorY, innerW, 0xB8C0D0);
+            cursorY += 12;
         }
 
         if (cursorY < metaLimitY) {
@@ -352,7 +363,7 @@ public final class TipBrowserScreen extends Screen {
             Component catName = Component.translatable(category.translationKey());
             Component catLine = Component.translatable("gui.tips_reborn.browser.category", catName);
             drawTruncatedLine(graphics, catLine, innerX, cursorY, innerW, 0xD0D6E2);
-            cursorY += 13;
+            cursorY += 12;
         }
 
         if (cursorY < metaLimitY) {
@@ -360,10 +371,10 @@ public final class TipBrowserScreen extends Screen {
             String durationStr = String.format(Locale.ROOT, "%.1fs", durationMs / 1000.0f);
             Component durationLine = Component.translatable("gui.tips_reborn.browser.duration", durationStr);
             drawTruncatedLine(graphics, durationLine, innerX, cursorY, innerW, 0xD0D6E2);
-            cursorY += 15;
+            cursorY += 14;
         }
 
-        if (cursorY < metaLimitY) {
+        if (cursorY + 14 <= metaLimitY) {
             boolean muted = config.isMuted(selected.id());
             boolean matches = TipManager.INSTANCE.matchesConditions(selected, this.liveContext);
 
@@ -387,10 +398,7 @@ public final class TipBrowserScreen extends Screen {
         int pillW = textW + 10;
         int pillH = 14;
         graphics.fill(x, y, x + pillW, y + pillH, 0xCC1E232E);
-        graphics.fill(x, y, x + pillW, y + 1, (0xCC << 24) | accentRgb);
-        graphics.fill(x, y + pillH - 1, x + pillW, y + pillH, (0xCC << 24) | accentRgb);
-        graphics.fill(x, y, x + 1, y + pillH, (0xCC << 24) | accentRgb);
-        graphics.fill(x + pillW - 1, y, x + pillW, y + pillH, (0xCC << 24) | accentRgb);
+        graphics.renderOutline(x, y, pillW, pillH, (0xCC << 24) | accentRgb);
         graphics.drawString(this.font, label, x + 5, y + 3, 0xFF000000 | accentRgb, false);
         return pillW;
     }
@@ -398,6 +406,44 @@ public final class TipBrowserScreen extends Screen {
     private void drawTruncatedLine(GuiGraphics graphics, Component text, int x, int y, int maxWidth, int color) {
         String plain = this.font.plainSubstrByWidth(text.getString(), maxWidth);
         graphics.drawString(this.font, plain, x, y, color, false);
+    }
+
+    private static String formatSource(TipDefinition tip) {
+        String typeLabel = tip.sourceType() != null
+                ? tip.sourceType().name().toLowerCase(Locale.ROOT)
+                : "unknown";
+        String sourceLabel = tip.sourceLabel();
+        if (sourceLabel == null || sourceLabel.isBlank()) {
+            return typeLabel;
+        }
+        return typeLabel + " (" + sourceLabel + ")";
+    }
+
+    /**
+     * Treats configuration, mod-list, and disabled-title screens as non-gameplay parent contexts
+     * so built-in tips evaluate cleanly against live world/mod/biome/dimension/advancement state
+     * instead of falsely failing screen target matching.
+     */
+    private static Screen resolveContextScreen(Screen screen) {
+        if (screen == null
+                || screen instanceof MissingYaclScreen
+                || screen instanceof TipBrowserScreen) {
+            return null;
+        }
+        if (screen instanceof TitleScreen && !TipsRebornConfig.get().showOnTitleScreen) {
+            return null;
+        }
+        String className = screen.getClass().getName();
+        if (className.startsWith("dev.isxander.yacl3.")
+                || className.startsWith("com.terraformersmc.modmenu.")
+                || className.equals("net.neoforged.neoforge.client.gui.ModListScreen")
+                || className.endsWith(".ModListScreen")
+                || className.endsWith(".ModsScreen")
+                || className.endsWith(".ConfigScreen")
+                || className.endsWith(".ConfigurationScreen")) {
+            return null;
+        }
+        return screen;
     }
 
     private void rebuildFilterOptions() {
@@ -526,7 +572,7 @@ public final class TipBrowserScreen extends Screen {
         if (this.muteTipButton != null) {
             this.muteTipButton.active = hasSelection;
             if (hasSelection) {
-                boolean tipMuted = TipsRebornConfig.get().mutedTips.contains(selected.id().toString());
+                boolean tipMuted = TipsRebornConfig.get().isTipMuted(selected.id());
                 this.muteTipButton.setMessage(Component.translatable(tipMuted
                         ? "gui.tips_reborn.browser.unmute_tip"
                         : "gui.tips_reborn.browser.mute_tip"));
@@ -569,7 +615,7 @@ public final class TipBrowserScreen extends Screen {
 
     private void handleReload() {
         int count = TipManager.INSTANCE.reloadFromClient();
-        this.liveContext = TipManager.INSTANCE.buildContext(this.minecraft, this.parent);
+        this.liveContext = TipManager.INSTANCE.buildContext(this.minecraft, this.contextScreen);
         rebuildFilterOptions();
         if (this.namespaceButton != null) {
             this.namespaceButton.setMessage(getNamespaceButtonLabel());

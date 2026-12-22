@@ -57,8 +57,6 @@
   "yacl3.config.tips_reborn:group.position": "Position & Größe",
   "yacl3.config.tips_reborn:group.visuals": "Optik & Steuerung",
   "yacl3.config.tips_reborn:group.default_screens": "Standard-Bildschirme",
-  "yacl3.config.tips_reborn:group.screen_filters": "Eigene Bildschirmfilter",
-  "yacl3.config.tips_reborn:group.muted": "Stummgeschaltete Inhalte",
   "yacl3.config.tips_reborn:group.periodic_settings": "Periodische Tipps im Spiel",
 
   "yacl3.config.tips_reborn:enabled": "Tips Reborn aktivieren",
@@ -110,7 +108,7 @@
   "yacl3.config.tips_reborn:mutedNamespaces": "Stummgeschaltete Namensräume",
   "yacl3.config.tips_reborn:mutedNamespaces.desc": "Liste der Quell-Namensräume, deren Tipps nicht angezeigt werden.",
   "yacl3.config.tips_reborn:mutedTips": "Stummgeschaltete Tipp-IDs",
-  "yacl3.config.tips_reborn:mutedTips.desc": "Liste bestimmter Tipp-IDs (namespace:path), die von der Rotation ausgeschlossen sind.",
+  "yacl3.config.tips_reborn:mutedTips.desc": "Liste bestimmter Tipp-IDs (namespace:path), die nicht angezeigt werden.",
   "yacl3.config.tips_reborn:periodicTipsEnabled": "Periodische Tipps im Spiel",
   "yacl3.config.tips_reborn:periodicTipsEnabled.desc": "Blendet während des aktiven Spielens gelegentlich einen Tipp ein.",
   "yacl3.config.tips_reborn:periodicIntervalSeconds": "Intervall (Sekunden)",

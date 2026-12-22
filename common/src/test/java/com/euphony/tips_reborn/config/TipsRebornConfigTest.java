@@ -177,16 +177,25 @@ class TipsRebornConfigTest {
         TipId modpackTip = TipId.of("modpack", "intro");
 
         assertFalse(config.isMuted(tipA));
+        assertFalse(config.isTipMuted(tipA));
         assertTrue(config.toggleMuteTip(tipA));
         assertTrue(config.isMuted(tipA));
+        assertTrue(config.isTipMuted(tipA));
         assertFalse(config.isMuted(tipB));
 
         assertFalse(config.toggleMuteTip(tipA));
         assertFalse(config.isMuted(tipA));
+        assertFalse(config.isTipMuted(tipA));
 
         assertTrue(config.toggleMuteNamespace("modpack"));
         assertTrue(config.isMuted(modpackTip));
+        assertFalse(config.isTipMuted(modpackTip));
         assertFalse(config.toggleMuteNamespace("modpack"));
         assertFalse(config.isMuted(modpackTip));
+
+        TipsRebornConfig snap1 = TipsRebornConfig.defaultSnapshot();
+        TipsRebornConfig snap2 = TipsRebornConfig.defaultSnapshot();
+        snap1.mutedTips.add("tips_reborn:combat/shield");
+        assertTrue(snap2.mutedTips.isEmpty());
     }
 }

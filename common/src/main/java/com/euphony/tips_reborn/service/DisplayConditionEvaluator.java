@@ -1,7 +1,6 @@
 package com.euphony.tips_reborn.service;
 
 import com.euphony.tips_reborn.api.CustomConditionEvaluator;
-import com.euphony.tips_reborn.api.TipsRebornAPI;
 import com.euphony.tips_reborn.model.ConditionContext;
 import com.euphony.tips_reborn.model.DisplayConditionSet;
 import com.euphony.tips_reborn.model.RuleGroup;
@@ -23,7 +22,7 @@ public final class DisplayConditionEvaluator {
     private final ConcurrentHashMap<String, Optional<Pattern>> regexCache = new ConcurrentHashMap<>();
 
     public boolean evaluate(DisplayConditionSet conditions, ConditionContext context) {
-        return evaluate(conditions, context, TipsRebornAPI.getCustomConditions());
+        return evaluate(conditions, context, Map.of());
     }
 
     public boolean evaluate(
@@ -69,7 +68,7 @@ public final class DisplayConditionEvaluator {
             if (!ctx.inWorld()) {
                 return false;
             }
-            if (!evaluateRuleGroup(cond.dimensions(), rule -> matchesTaggedResource(rule, ctx.dimensionId(), ctx.dimensionTags()))) {
+            if (!evaluateRuleGroup(cond.dimensions(), rule -> matchesDimension(rule, ctx))) {
                 return false;
             }
         }
@@ -139,6 +138,15 @@ public final class DisplayConditionEvaluator {
         if (screens.isEmpty()) {
             return target == null || target.isDefaultScreen();
         }
+        if (screens.anyOf().isEmpty() && screens.allOf().isEmpty()) {
+            if (target == null) {
+                return true;
+            }
+            if (!target.isDefaultScreen()) {
+                return false;
+            }
+            return evaluateRuleGroup(screens, rule -> matchesScreenRule(rule, target));
+        }
         if (target == null) {
             return evaluateRuleGroup(screens, rule -> false);
         }
@@ -204,24 +212,39 @@ public final class DisplayConditionEvaluator {
         return false;
     }
 
+    private boolean matchesDimension(String rule, ConditionContext ctx) {
+        if (rule == null || rule.isBlank()) {
+            return false;
+        }
+        String trimmed = rule.trim();
+        if (trimmed.startsWith("#")) {
+            return matchesTag(trimmed.substring(1), ctx.dimensionTags());
+        }
+        return matchesResourceId(trimmed, ctx.dimensionId())
+                || matchesResourceId(trimmed, ctx.dimensionTypeId());
+    }
+
     private boolean matchesTaggedResource(String rule, String resourceId, Set<String> tags) {
         if (rule == null || rule.isBlank()) {
             return false;
         }
         String trimmed = rule.trim();
         if (trimmed.startsWith("#")) {
-            String tag = trimmed.substring(1);
-            if (tags == null || tags.isEmpty() || tag.isEmpty()) {
-                return false;
-            }
-            for (String presentTag : tags) {
-                if (presentTag.equalsIgnoreCase(tag)) {
-                    return true;
-                }
-            }
-            return false;
+            return matchesTag(trimmed.substring(1), tags);
         }
         return matchesResourceId(trimmed, resourceId);
+    }
+
+    private static boolean matchesTag(String tag, Set<String> tags) {
+        if (tags == null || tags.isEmpty() || tag == null || tag.isEmpty()) {
+            return false;
+        }
+        for (String presentTag : tags) {
+            if (presentTag.equalsIgnoreCase(tag)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean matchesResourceSet(String rule, Set<String> resourceIds) {
