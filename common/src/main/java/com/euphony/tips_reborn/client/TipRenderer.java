@@ -1,7 +1,9 @@
 package com.euphony.tips_reborn.client;
 
+import com.euphony.tips_reborn.client.screen.ChatFormatEditorScreen;
 import com.euphony.tips_reborn.client.screen.TipBrowserScreen;
 import com.euphony.tips_reborn.config.TipsRebornConfig;
+import com.euphony.tips_reborn.mixin.AbstractContainerScreenAccessor;
 import com.euphony.tips_reborn.model.ConditionContext;
 import com.euphony.tips_reborn.model.TipDefinition;
 import com.euphony.tips_reborn.model.TipId;
@@ -15,9 +17,12 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractStringWidget;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.PlainTextButton;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
@@ -68,7 +73,12 @@ public final class TipRenderer {
     public void render(GuiGraphics graphics, Screen screen, int mouseX, int mouseY) {
         Minecraft mc = Minecraft.getInstance();
         TipsRebornConfig config = TipsRebornConfig.get();
-        if (mc == null || graphics == null || screen == null || !config.enabled || screen instanceof TipBrowserScreen) {
+        if (mc == null
+                || graphics == null
+                || screen == null
+                || !config.enabled
+                || screen instanceof TipBrowserScreen
+                || screen instanceof ChatFormatEditorScreen) {
             clearHitState();
             return;
         }
@@ -331,25 +341,43 @@ public final class TipRenderer {
     }
 
     private static List<Rect> collectWidgetObstacles(Screen screen) {
+        List<Rect> obstacles = new ArrayList<>();
+        if (screen instanceof AbstractContainerScreen<?> container) {
+            AbstractContainerScreenAccessor accessor = (AbstractContainerScreenAccessor) container;
+            int imageWidth = accessor.tips_reborn$getImageWidth();
+            int imageHeight = accessor.tips_reborn$getImageHeight();
+            if (imageWidth > 0 && imageHeight > 0) {
+                obstacles.add(new Rect(
+                        accessor.tips_reborn$getLeftPos(),
+                        accessor.tips_reborn$getTopPos(),
+                        imageWidth,
+                        imageHeight
+                ));
+            }
+        }
+
         List<? extends GuiEventListener> children = screen.children();
         if (children == null || children.isEmpty()) {
-            return List.of();
+            return obstacles;
         }
         float backdropThresholdW = screen.width * 0.85f;
         float backdropThresholdH = screen.height * 0.85f;
-        List<Rect> obstacles = new ArrayList<>();
         for (GuiEventListener child : children) {
-            if (child instanceof AbstractWidget widget
-                    && widget.visible
-                    && widget.getWidth() > 0
-                    && widget.getHeight() > 0) {
-                int w = widget.getWidth();
-                int h = widget.getHeight();
-                if (w >= backdropThresholdW && h >= backdropThresholdH) {
-                    continue;
-                }
-                obstacles.add(new Rect(widget.getX(), widget.getY(), w, h));
+            if (!(child instanceof AbstractWidget widget)
+                    || !widget.visible
+                    || widget instanceof AbstractStringWidget
+                    || widget instanceof PlainTextButton) {
+                continue;
             }
+            int w = widget.getWidth();
+            int h = widget.getHeight();
+            if (w <= 0 || h <= 0) {
+                continue;
+            }
+            if (w >= backdropThresholdW && h >= backdropThresholdH) {
+                continue;
+            }
+            obstacles.add(new Rect(widget.getX(), widget.getY(), w, h));
         }
         return obstacles;
     }

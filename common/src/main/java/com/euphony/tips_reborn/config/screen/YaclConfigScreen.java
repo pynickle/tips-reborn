@@ -1,5 +1,6 @@
 package com.euphony.tips_reborn.config.screen;
 
+import com.euphony.tips_reborn.client.screen.ChatFormatEditorScreen;
 import com.euphony.tips_reborn.client.screen.TipBrowserScreen;
 import com.euphony.tips_reborn.config.TipsRebornConfig;
 import com.euphony.tips_reborn.model.CyclePolicy;
@@ -354,11 +355,13 @@ public final class YaclConfigScreen {
                                         .enumClass(PeriodicTipStyle.class)
                                         .formatValue(val -> t("enum.periodic_style." + val.name().toLowerCase(Locale.ROOT))))
                                 .build())
-                        .option(Option.<String>createBuilder()
+                        .option(ButtonOption.createBuilder()
                                 .name(t("periodicChatFormat"))
                                 .description(desc("periodicChatFormat"))
-                                .binding(defaults.periodicChatFormat, () -> config.periodicChatFormat, val -> config.periodicChatFormat = val)
-                                .controller(StringControllerBuilder::create)
+                                .text(Component.translatable("gui.tips_reborn.chat_format.edit"))
+                                .action((yaclScreen, btn) -> Minecraft.getInstance().setScreen(
+                                        new ChatFormatEditorScreen(yaclScreen)
+                                ))
                                 .build())
                         .option(Option.<Boolean>createBuilder()
                                 .name(t("periodicToastUseTipTitle"))

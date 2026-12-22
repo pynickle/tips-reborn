@@ -66,7 +66,7 @@ Built-in tips default to general availability (not locked behind advancement/dim
 - **Layout & Visuals**:
   - 9-point `Tip Anchor` (`TOP_LEFT`, `TOP_CENTER`, `TOP_RIGHT`, `MIDDLE_LEFT`, `MIDDLE_CENTER`, `MIDDLE_RIGHT`, `BOTTOM_LEFT`, `BOTTOM_CENTER`, `BOTTOM_RIGHT`, default `BOTTOM_LEFT`) + `offsetX` / `offsetY` (default `10`, `10`), clamped safely inside viewport.
   - Configurable `maxWidthPercent` (default `0.35f`, clamped `0.15f`–`0.90f`), independent `cardScale` (default `1.0f`, clamped `0.50f`–`1.50f`) and `textScale` (default `1.0f`, clamped `0.50f`–`1.50f`).
-  - Lightweight widget avoidance (`avoidScreenWidgets`, default `true`; `minAvoidanceScale`, default `0.65f`, clamped `0.40f`–`1.00f`): shrinks the card at the user's exact anchor down to `minAvoidanceScale` to avoid overlapping visible screen widgets, hiding the tip if it still overlaps.
+  - Lightweight widget avoidance (`avoidScreenWidgets`, default `true`; `minAvoidanceScale`, default `0.65f`, clamped `0.40f`–`1.00f`): shrinks the card at the user's exact anchor down to `minAvoidanceScale` to avoid overlapping visible interactive screen widgets and `AbstractContainerScreen` panels (ignoring non-interactive text labels / `PlainTextButton` branding links and fullscreen backdrops), hiding the tip if it still overlaps.
   - Optional translucent background card (`showBackgroundCard`, default `true`), smooth fade transition (`enableFadeAnimation`, default `true`), and subtle cycle progress bar (`showProgressBar`, default `true`).
 
 ## 5. Screens, Interaction & Periodic In-Game Tips
@@ -86,7 +86,7 @@ Built-in tips default to general availability (not locked behind advancement/dim
 ## 6. Configuration, Tip Browser & Java API
 
 - **Config Persistence**: Atomic Gson write (`config/tips_reborn/config.json`) with `normalize()` clamping and defaults, including one-click `hideBuiltInTips` and `mutedSources` / `mutedTips`.
-- **Optional YACL Config UI**: Accessible via Mod Menu (Fabric) and `IConfigScreenFactory` (NeoForge), with a button to open the Tip Browser; graceful fallback screen when YACL is absent (offering direct button to open native Tip Browser + link to YACL).
+- **Optional YACL Config UI**: Accessible via Mod Menu (Fabric) and `IConfigScreenFactory` (NeoForge), with buttons to open the Tip Browser and the full-width native `ChatFormatEditorScreen` (with placeholder/color quick-insert buttons and live formatted chat preview); graceful fallback screen when YACL is absent (offering direct button to open native Tip Browser + link to YACL).
 - **Native Tip Browser Screen**: Works without YACL. Provides search box, clean hierarchical Source (`Built-in`, `Local`, `Local / <subfolder>`, `Pack / <namespace>`) & Category filters, live styled tip preview, crisp pixel-drawn status icons with hover tooltips, color-coded metadata rows (with wrapped long IDs), and one-click mute/unmute for individual tips or sources (persisting immediately to config).
 - **Lightweight Java API (`com.euphony.tips_reborn.api`)**:
   - Register custom default screens, custom condition types, custom categories, query loaded tips, and subscribe to reload events.
