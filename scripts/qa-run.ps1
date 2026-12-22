@@ -174,7 +174,7 @@ if (Test-Path -LiteralPath $preferredJavaHome) {
     Write-Warning "[QA] Preferred JDK for Minecraft $mcVersion not found at '$preferredJavaHome'. Using current environment JAVA_HOME='$env:JAVA_HOME'."
 }
 
-$gradleTask = ":$Loader:runClient"
+$gradleTask = ":${Loader}:runClient"
 $gradlewBat = Join-Path $repoRoot 'gradlew.bat'
 
 Write-Host "[QA] Launching .\gradlew $gradleTask ..."
