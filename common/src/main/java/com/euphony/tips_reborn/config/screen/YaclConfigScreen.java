@@ -1,6 +1,7 @@
 package com.euphony.tips_reborn.config.screen;
 
 import com.euphony.tips_reborn.client.screen.ChatFormatEditorScreen;
+import com.euphony.tips_reborn.client.screen.ScreenPositionEditorScreen;
 import com.euphony.tips_reborn.client.screen.TipBrowserScreen;
 import com.euphony.tips_reborn.config.TipsRebornConfig;
 import com.euphony.tips_reborn.model.CyclePolicy;
@@ -159,6 +160,14 @@ public final class YaclConfigScreen {
                                 .controller(opt -> IntegerSliderControllerBuilder.create(opt)
                                         .range(TipsRebornConfig.MIN_OFFSET, TipsRebornConfig.MAX_OFFSET)
                                         .step(2))
+                                .build())
+                        .option(ButtonOption.createBuilder()
+                                .name(t("screenPositions"))
+                                .description(desc("screenPositions"))
+                                .text(Component.translatable("gui.tips_reborn.screen_positions.edit"))
+                                .action((yaclScreen, btn) -> Minecraft.getInstance().setScreen(
+                                        new ScreenPositionEditorScreen(yaclScreen)
+                                ))
                                 .build())
                         .option(Option.<Float>createBuilder()
                                 .name(t("maxWidthPercent"))

@@ -14,6 +14,7 @@ public final class TipsRebornClient {
 
     public static void init() {
         TipsRebornConfig.load();
+        ScreenLayoutSnapshotCache.INSTANCE.load();
         TipsReborn.LOGGER.debug("Tips Reborn client initialized");
     }
 

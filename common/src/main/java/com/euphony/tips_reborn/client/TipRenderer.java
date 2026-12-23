@@ -1,10 +1,11 @@
 package com.euphony.tips_reborn.client;
 
 import com.euphony.tips_reborn.client.screen.ChatFormatEditorScreen;
+import com.euphony.tips_reborn.client.screen.ScreenPositionEditorScreen;
 import com.euphony.tips_reborn.client.screen.TipBrowserScreen;
 import com.euphony.tips_reborn.config.TipsRebornConfig;
-import com.euphony.tips_reborn.mixin.AbstractContainerScreenAccessor;
 import com.euphony.tips_reborn.model.ConditionContext;
+import com.euphony.tips_reborn.model.ScreenPositionOverride;
 import com.euphony.tips_reborn.model.TipDefinition;
 import com.euphony.tips_reborn.model.TipId;
 import com.euphony.tips_reborn.service.TipBagScheduler;
@@ -17,17 +18,11 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractStringWidget;
-import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.PlainTextButton;
-import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -78,12 +73,19 @@ public final class TipRenderer {
                 || screen == null
                 || !config.enabled
                 || screen instanceof TipBrowserScreen
-                || screen instanceof ChatFormatEditorScreen) {
+                || screen instanceof ChatFormatEditorScreen
+                || screen instanceof ScreenPositionEditorScreen) {
             clearHitState();
             return;
         }
 
         ConditionContext context = TipManager.INSTANCE.buildContext(mc, screen);
+        List<ScreenLayoutSnapshotCache.WidgetBox> capturedWidgets = null;
+        if (ScreenLayoutSnapshotCache.INSTANCE.needsCaptureCheck(screen)) {
+            capturedWidgets = ScreenLayoutSnapshotCache.collectWidgetBoxes(screen);
+            ScreenLayoutSnapshotCache.INSTANCE.captureIfNeeded(screen, context.screenTarget(), capturedWidgets);
+        }
+
         if (VanillaScreenRegistry.isBlacklisted(context.screenTarget(), config, TipManager.INSTANCE.getEvaluator())) {
             clearHitState();
             return;
@@ -145,14 +147,30 @@ public final class TipRenderer {
         int bodyWidth = TipCardRenderer.measureMaxLineWidth(font, bodyLines);
         int bodyHeight = bodyLines.size() * font.lineHeight;
 
-        List<Rect> obstacles = config.avoidScreenWidgets ? collectWidgetObstacles(screen) : List.of();
+        List<Rect> obstacles;
+        if (config.avoidScreenWidgets) {
+            List<ScreenLayoutSnapshotCache.WidgetBox> boxes = capturedWidgets != null
+                    ? capturedWidgets
+                    : ScreenLayoutSnapshotCache.collectWidgetBoxes(screen);
+            if (capturedWidgets == null) {
+                ScreenLayoutSnapshotCache.INSTANCE.captureIfNeeded(screen, context.screenTarget(), boxes);
+            }
+            obstacles = ScreenLayoutSnapshotCache.toRects(boxes);
+        } else {
+            obstacles = List.of();
+        }
+
+        ScreenPositionOverride effectivePos = config.resolveEffectivePosition(
+                context.screenTarget(),
+                TipManager.INSTANCE.getEvaluator()
+        );
 
         Optional<LayoutResult> layoutOpt = TipLayoutCalculator.calculateAvoidingObstacles(
                 screen.width,
                 screen.height,
-                config.anchor,
-                config.offsetX,
-                config.offsetY,
+                effectivePos.anchor(),
+                effectivePos.offsetX(),
+                effectivePos.offsetY(),
                 config.maxWidthPercent,
                 cardScale,
                 textScale,
@@ -338,48 +356,6 @@ public final class TipRenderer {
             }
         }
         return alpha;
-    }
-
-    private static List<Rect> collectWidgetObstacles(Screen screen) {
-        List<Rect> obstacles = new ArrayList<>();
-        if (screen instanceof AbstractContainerScreen<?> container) {
-            AbstractContainerScreenAccessor accessor = (AbstractContainerScreenAccessor) container;
-            int imageWidth = accessor.tips_reborn$getImageWidth();
-            int imageHeight = accessor.tips_reborn$getImageHeight();
-            if (imageWidth > 0 && imageHeight > 0) {
-                obstacles.add(new Rect(
-                        accessor.tips_reborn$getLeftPos(),
-                        accessor.tips_reborn$getTopPos(),
-                        imageWidth,
-                        imageHeight
-                ));
-            }
-        }
-
-        List<? extends GuiEventListener> children = screen.children();
-        if (children == null || children.isEmpty()) {
-            return obstacles;
-        }
-        float backdropThresholdW = screen.width * 0.85f;
-        float backdropThresholdH = screen.height * 0.85f;
-        for (GuiEventListener child : children) {
-            if (!(child instanceof AbstractWidget widget)
-                    || !widget.visible
-                    || widget instanceof AbstractStringWidget
-                    || widget instanceof PlainTextButton) {
-                continue;
-            }
-            int w = widget.getWidth();
-            int h = widget.getHeight();
-            if (w <= 0 || h <= 0) {
-                continue;
-            }
-            if (w >= backdropThresholdW && h >= backdropThresholdH) {
-                continue;
-            }
-            obstacles.add(new Rect(widget.getX(), widget.getY(), w, h));
-        }
-        return obstacles;
     }
 
     private void clearHitState() {

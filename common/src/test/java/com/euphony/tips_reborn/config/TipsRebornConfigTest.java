@@ -3,17 +3,21 @@ package com.euphony.tips_reborn.config;
 import com.euphony.tips_reborn.model.CyclePolicy;
 import com.euphony.tips_reborn.model.DisplayConditionSet;
 import com.euphony.tips_reborn.model.PeriodicTipStyle;
+import com.euphony.tips_reborn.model.ScreenPositionOverride;
+import com.euphony.tips_reborn.model.ScreenTarget;
 import com.euphony.tips_reborn.model.TipAnchor;
 import com.euphony.tips_reborn.model.TipCategory;
 import com.euphony.tips_reborn.model.TipDefinition;
 import com.euphony.tips_reborn.model.TipId;
 import com.euphony.tips_reborn.model.TipSourceType;
+import com.euphony.tips_reborn.service.DisplayConditionEvaluator;
 import com.google.gson.JsonPrimitive;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 
@@ -62,11 +66,13 @@ class TipsRebornConfigTest {
         first.screenBlacklist.add("minecraft:pause");
         first.mutedSources.add("modpack");
         first.mutedTips.add("tips_reborn:combat/shield");
+        first.screenPositions.put("minecraft:pause", new ScreenPositionOverride(TipAnchor.TOP_RIGHT, 12, 16));
 
         assertTrue(second.screenWhitelist.isEmpty());
         assertTrue(second.screenBlacklist.isEmpty());
         assertTrue(second.mutedSources.isEmpty());
         assertTrue(second.mutedTips.isEmpty());
+        assertTrue(second.screenPositions.isEmpty());
     }
 
     @Test
@@ -91,6 +97,7 @@ class TipsRebornConfigTest {
         config.screenBlacklist = null;
         config.mutedSources = null;
         config.mutedTips = null;
+        config.screenPositions = null;
 
         config.normalize();
 
@@ -113,6 +120,7 @@ class TipsRebornConfigTest {
         assertNotNull(config.screenBlacklist);
         assertNotNull(config.mutedSources);
         assertNotNull(config.mutedTips);
+        assertNotNull(config.screenPositions);
     }
 
     @Test
@@ -258,6 +266,110 @@ class TipsRebornConfigTest {
         TipsRebornConfig snap2 = TipsRebornConfig.defaultSnapshot();
         snap1.mutedTips.add("tips_reborn:combat/shield");
         assertTrue(snap2.mutedTips.isEmpty());
+    }
+
+    @Test
+    void screenPositionsJsonRoundTripNormalizationAndDeepCopy(@TempDir Path tempDir) {
+        Path configFile = tempDir.resolve("tips_reborn").resolve("config.json");
+        TipsRebornConfig original = new TipsRebornConfig();
+        original.screenPositions = new LinkedHashMap<>();
+        original.screenPositions.put("  minecraft:pause  ", new ScreenPositionOverride(TipAnchor.TOP_RIGHT, 25, -15));
+        original.screenPositions.put("minecraft:container", new ScreenPositionOverride(null, -9999, 9999));
+        original.screenPositions.put("   ", new ScreenPositionOverride(TipAnchor.TOP_LEFT, 5, 5));
+        original.screenPositions.put("minecraft:death", null);
+
+        original.saveTo(configFile);
+        TipsRebornConfig loaded = TipsRebornConfig.loadFrom(configFile);
+
+        assertEquals(2, loaded.screenPositions.size());
+        assertEquals(new ScreenPositionOverride(TipAnchor.TOP_RIGHT, 25, -15), loaded.screenPositions.get("minecraft:pause"));
+        assertEquals(
+                new ScreenPositionOverride(TipAnchor.BOTTOM_LEFT, TipsRebornConfig.MIN_OFFSET, TipsRebornConfig.MAX_OFFSET),
+                loaded.screenPositions.get("minecraft:container")
+        );
+        assertFalse(loaded.screenPositions.containsKey("minecraft:death"));
+
+        // Raw JSON with out-of-range offsets and null anchor is normalized on load
+        String rawJson = """
+                {
+                  "screenPositions": {
+                    " minecraft:loading ": { "anchor": null, "offsetX": 900, "offsetY": -800 },
+                    "": { "anchor": "TOP_LEFT", "offsetX": 10, "offsetY": 10 }
+                  }
+                }
+                """;
+        TipsRebornConfig fromRaw = TipsRebornConfig.fromJson(rawJson);
+        assertEquals(1, fromRaw.screenPositions.size());
+        assertEquals(
+                new ScreenPositionOverride(TipAnchor.BOTTOM_LEFT, TipsRebornConfig.MAX_OFFSET, TipsRebornConfig.MIN_OFFSET),
+                fromRaw.screenPositions.get("minecraft:loading")
+        );
+
+        // copy() produces an independent map
+        TipsRebornConfig copy = loaded.copy();
+        copy.screenPositions.put("minecraft:title", new ScreenPositionOverride(TipAnchor.TOP_CENTER, 0, 12));
+        assertFalse(loaded.screenPositions.containsKey("minecraft:title"));
+    }
+
+    @Test
+    void resolveEffectivePositionFollowsDeterministicPriority() {
+        DisplayConditionEvaluator evaluator = new DisplayConditionEvaluator();
+        TipsRebornConfig config = new TipsRebornConfig();
+        config.anchor = TipAnchor.BOTTOM_LEFT;
+        config.offsetX = 10;
+        config.offsetY = 10;
+
+        ScreenPositionOverride specificOverride = new ScreenPositionOverride(TipAnchor.TOP_RIGHT, 18, 12);
+        ScreenPositionOverride exactClassOverride = new ScreenPositionOverride(TipAnchor.TOP_LEFT, 14, 16);
+        ScreenPositionOverride superClassOverride = new ScreenPositionOverride(TipAnchor.MIDDLE_LEFT, 8, 0);
+        ScreenPositionOverride regexOverride = new ScreenPositionOverride(TipAnchor.MIDDLE_RIGHT, 12, 4);
+        ScreenPositionOverride groupOverride = new ScreenPositionOverride(TipAnchor.BOTTOM_CENTER, 0, 20);
+        ScreenPositionOverride defaultGroupOverride = new ScreenPositionOverride(TipAnchor.BOTTOM_RIGHT, 15, 15);
+        ScreenPositionOverride globalPos = new ScreenPositionOverride(TipAnchor.BOTTOM_LEFT, 10, 10);
+
+        ScreenTarget connectTarget = ScreenTarget.of(
+                true,
+                List.of("minecraft:connecting", "minecraft:loading"),
+                List.of("ConnectScreen", "net.minecraft.client.gui.screens.ConnectScreen", "Screen")
+        );
+
+        // Null target -> global fallback
+        assertEquals(globalPos, config.resolveEffectivePosition(null, evaluator));
+
+        // 4. Fallback to global when no overrides match
+        assertEquals(globalPos, config.resolveEffectivePosition(connectTarget, evaluator));
+
+        // 3b. Broadest group: tips_reborn:default
+        config.screenPositions.put("tips_reborn:default", defaultGroupOverride);
+        assertEquals(defaultGroupOverride, config.resolveEffectivePosition(connectTarget, evaluator));
+
+        // 3a. Screen-family group (minecraft:loading) beats tips_reborn:default
+        config.screenPositions.put("minecraft:loading", groupOverride);
+        assertEquals(groupOverride, config.resolveEffectivePosition(connectTarget, evaluator));
+
+        // 2b. Regex rule beats broad group
+        config.screenPositions.put("~.*Connect.*", regexOverride);
+        assertEquals(regexOverride, config.resolveEffectivePosition(connectTarget, evaluator));
+
+        // 2a (superclass). Superclass name beats regex & group
+        config.screenPositions.put("Screen", superClassOverride);
+        assertEquals(superClassOverride, config.resolveEffectivePosition(connectTarget, evaluator));
+
+        // 2a (exact class). Exact class name beats superclass
+        config.screenPositions.put("ConnectScreen", exactClassOverride);
+        assertEquals(exactClassOverride, config.resolveEffectivePosition(connectTarget, evaluator));
+
+        // 1. Specific semantic ID beats exact class, superclass, regex, and group
+        config.screenPositions.put("minecraft:connecting", specificOverride);
+        assertEquals(specificOverride, config.resolveEffectivePosition(connectTarget, evaluator));
+
+        // Non-matching screen falls back to global (not default group when isDefaultScreen == false)
+        ScreenTarget customTarget = ScreenTarget.of(
+                false,
+                List.of(),
+                List.of("CustomModScreen", "com.example.CustomModScreen")
+        );
+        assertEquals(globalPos, config.resolveEffectivePosition(customTarget, evaluator));
     }
 
     private static TipDefinition tip(String ns, String path, TipId category, TipSourceType sourceType) {

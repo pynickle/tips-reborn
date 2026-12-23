@@ -3,12 +3,15 @@ package com.euphony.tips_reborn.config;
 import com.euphony.tips_reborn.TipsReborn;
 import com.euphony.tips_reborn.model.CyclePolicy;
 import com.euphony.tips_reborn.model.PeriodicTipStyle;
+import com.euphony.tips_reborn.model.ScreenPositionOverride;
+import com.euphony.tips_reborn.model.ScreenTarget;
 import com.euphony.tips_reborn.model.TipAnchor;
 import com.euphony.tips_reborn.model.TipCategory;
 import com.euphony.tips_reborn.model.TipDefinition;
 import com.euphony.tips_reborn.model.TipId;
 import com.euphony.tips_reborn.model.TipSourceType;
 import com.euphony.tips_reborn.platform.Platform;
+import com.euphony.tips_reborn.service.DisplayConditionEvaluator;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
@@ -20,8 +23,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -60,6 +66,12 @@ public class TipsRebornConfig {
     public static final int MAX_PERIODIC_INTERVAL_SECONDS = 7200;
     public static final String DEFAULT_PERIODIC_CHAT_FORMAT = "&6&l[%title%]&r %text%";
 
+    private static final Set<String> GROUP_SEMANTIC_IDS = Set.of(
+            "minecraft:loading",
+            "minecraft:container",
+            DisplayConditionEvaluator.DEFAULT_SCREENS_TOKEN
+    );
+
     private static final Gson GSON = new GsonBuilder()
             .setPrettyPrinting()
             .disableHtmlEscaping()
@@ -83,6 +95,7 @@ public class TipsRebornConfig {
     public float textScale = DEFAULT_TEXT_SCALE;
     public boolean avoidScreenWidgets = true;
     public float minAvoidanceScale = DEFAULT_MIN_AVOIDANCE_SCALE;
+    public Map<String, ScreenPositionOverride> screenPositions = new LinkedHashMap<>();
 
     public boolean showBackgroundCard = true;
     public boolean enableFadeAnimation = true;
@@ -281,6 +294,7 @@ public class TipsRebornConfig {
         screenBlacklist = cleanList(screenBlacklist);
         mutedSources = cleanSet(mutedSources);
         mutedTips = cleanSet(mutedTips);
+        screenPositions = cleanScreenPositions(screenPositions);
 
         periodicIntervalSeconds = clampInt(
                 periodicIntervalSeconds,
@@ -362,6 +376,74 @@ public class TipsRebornConfig {
         return true;
     }
 
+    public ScreenPositionOverride resolveEffectivePosition(
+            ScreenTarget target,
+            DisplayConditionEvaluator evaluator
+    ) {
+        ScreenPositionOverride globalFallback = new ScreenPositionOverride(anchor, offsetX, offsetY);
+        if (target == null || screenPositions == null || screenPositions.isEmpty()) {
+            return globalFallback;
+        }
+
+        // 1. Exact primary/specific semantic ID match (excluding broad group IDs)
+        for (String semanticId : target.semanticIds()) {
+            if (isGroupSemanticId(semanticId)) {
+                continue;
+            }
+            ScreenPositionOverride match = findOverrideIgnoreCase(semanticId);
+            if (match != null) {
+                return match.normalized();
+            }
+        }
+
+        // 2a. Exact class name match first, then superclass names in inheritance order
+        for (String className : target.classHierarchyNames()) {
+            if (isGroupSemanticId(className)) {
+                continue;
+            }
+            ScreenPositionOverride match = findOverrideIgnoreCase(className);
+            if (match != null) {
+                return match.normalized();
+            }
+        }
+
+        // 2b. Any other non-group rule (e.g. ~regex) matched via DisplayConditionEvaluator
+        if (evaluator != null) {
+            for (Map.Entry<String, ScreenPositionOverride> entry : screenPositions.entrySet()) {
+                String key = entry.getKey();
+                ScreenPositionOverride value = entry.getValue();
+                if (key == null || value == null || isGroupSemanticId(key)) {
+                    continue;
+                }
+                if (evaluator.matchesScreenRule(key, target)) {
+                    return value.normalized();
+                }
+            }
+        }
+
+        // 3. Broad group semantic ID match (specific screen groups before tips_reborn:default)
+        for (String semanticId : target.semanticIds()) {
+            if (!isGroupSemanticId(semanticId)) {
+                continue;
+            }
+            ScreenPositionOverride match = findOverrideIgnoreCase(semanticId);
+            if (match != null) {
+                return match.normalized();
+            }
+        }
+        if (target.isDefaultScreen()) {
+            ScreenPositionOverride defaultGroupMatch = findOverrideIgnoreCase(
+                    DisplayConditionEvaluator.DEFAULT_SCREENS_TOKEN
+            );
+            if (defaultGroupMatch != null) {
+                return defaultGroupMatch.normalized();
+            }
+        }
+
+        // 4. Fallback to global position
+        return globalFallback;
+    }
+
     public static TipId effectiveCategoryId(TipId categoryId) {
         return categoryId == null ? TipCategory.GENERAL.id() : categoryId;
     }
@@ -400,5 +482,41 @@ public class TipsRebornConfig {
             }
         }
         return result;
+    }
+
+    private static Map<String, ScreenPositionOverride> cleanScreenPositions(
+            Map<String, ScreenPositionOverride> input
+    ) {
+        Map<String, ScreenPositionOverride> result = new LinkedHashMap<>();
+        if (input != null) {
+            for (Map.Entry<String, ScreenPositionOverride> entry : input.entrySet()) {
+                String key = entry.getKey();
+                ScreenPositionOverride value = entry.getValue();
+                if (key != null && !key.isBlank() && value != null) {
+                    result.put(key.trim(), value.normalized());
+                }
+            }
+        }
+        return result;
+    }
+
+    private ScreenPositionOverride findOverrideIgnoreCase(String key) {
+        if (key == null || screenPositions == null || screenPositions.isEmpty()) {
+            return null;
+        }
+        ScreenPositionOverride exact = screenPositions.get(key);
+        if (exact != null) {
+            return exact;
+        }
+        for (Map.Entry<String, ScreenPositionOverride> entry : screenPositions.entrySet()) {
+            if (entry.getKey() != null && entry.getValue() != null && entry.getKey().equalsIgnoreCase(key)) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    private static boolean isGroupSemanticId(String id) {
+        return id != null && GROUP_SEMANTIC_IDS.contains(id.trim().toLowerCase(Locale.ROOT));
     }
 }

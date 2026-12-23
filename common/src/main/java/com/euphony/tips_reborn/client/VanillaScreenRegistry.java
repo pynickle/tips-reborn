@@ -44,8 +44,8 @@ public final class VanillaScreenRegistry {
         if (screen instanceof LevelLoadingScreen) {
             ids.add("minecraft:loading");
         } else if (screen instanceof ReceivingLevelScreen) {
-            ids.add("minecraft:loading");
             ids.add("minecraft:receiving_level");
+            ids.add("minecraft:loading");
         } else if (screen instanceof ProgressScreen) {
             ids.add("minecraft:progress");
             ids.add("minecraft:loading");
@@ -57,6 +57,7 @@ public final class VanillaScreenRegistry {
             ids.add("minecraft:loading");
         } else if (screen instanceof DisconnectedScreen) {
             ids.add("minecraft:disconnected");
+            ids.add("minecraft:loading");
         } else if (screen instanceof PauseScreen) {
             ids.add("minecraft:pause");
         } else if (screen instanceof DeathScreen) {

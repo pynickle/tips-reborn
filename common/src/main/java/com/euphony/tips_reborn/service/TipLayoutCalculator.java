@@ -1,6 +1,7 @@
 package com.euphony.tips_reborn.service;
 
 import com.euphony.tips_reborn.config.TipsRebornConfig;
+import com.euphony.tips_reborn.model.ScreenPositionOverride;
 import com.euphony.tips_reborn.model.TipAnchor;
 
 import java.util.ArrayList;
@@ -450,6 +451,71 @@ public final class TipLayoutCalculator {
         }
 
         return Optional.empty();
+    }
+
+    /**
+     * Inverse of {@code placeAtAnchor}: converts a screen-space card top-left position and size
+     * into the most natural {@link TipAnchor} (based on screen thirds) and matching clamped offsets.
+     */
+    public static ScreenPositionOverride fromCardPosition(
+            int screenWidth,
+            int screenHeight,
+            int cardX,
+            int cardY,
+            int cardWidth,
+            int cardHeight
+    ) {
+        int safeScreenWidth = Math.max(1, screenWidth);
+        int safeScreenHeight = Math.max(1, screenHeight);
+        int safeCardWidth = Math.max(1, cardWidth);
+        int safeCardHeight = Math.max(1, cardHeight);
+
+        double centerX = cardX + safeCardWidth / 2.0;
+        double centerY = cardY + safeCardHeight / 2.0;
+
+        int col;
+        if (centerX < safeScreenWidth / 3.0) {
+            col = 0;
+        } else if (centerX > safeScreenWidth * 2.0 / 3.0) {
+            col = 2;
+        } else {
+            col = 1;
+        }
+
+        int row;
+        if (centerY < safeScreenHeight / 3.0) {
+            row = 0;
+        } else if (centerY > safeScreenHeight * 2.0 / 3.0) {
+            row = 2;
+        } else {
+            row = 1;
+        }
+
+        TipAnchor anchor = switch (row * 3 + col) {
+            case 0 -> TipAnchor.TOP_LEFT;
+            case 1 -> TipAnchor.TOP_CENTER;
+            case 2 -> TipAnchor.TOP_RIGHT;
+            case 3 -> TipAnchor.MIDDLE_LEFT;
+            case 4 -> TipAnchor.MIDDLE_CENTER;
+            case 5 -> TipAnchor.MIDDLE_RIGHT;
+            case 6 -> TipAnchor.BOTTOM_LEFT;
+            case 7 -> TipAnchor.BOTTOM_CENTER;
+            default -> TipAnchor.BOTTOM_RIGHT;
+        };
+
+        int offsetX = switch (anchor) {
+            case TOP_LEFT, MIDDLE_LEFT, BOTTOM_LEFT -> cardX;
+            case TOP_CENTER, MIDDLE_CENTER, BOTTOM_CENTER -> cardX - (safeScreenWidth - safeCardWidth) / 2;
+            case TOP_RIGHT, MIDDLE_RIGHT, BOTTOM_RIGHT -> safeScreenWidth - safeCardWidth - cardX;
+        };
+
+        int offsetY = switch (anchor) {
+            case TOP_LEFT, TOP_CENTER, TOP_RIGHT -> cardY;
+            case MIDDLE_LEFT, MIDDLE_CENTER, MIDDLE_RIGHT -> cardY - (safeScreenHeight - safeCardHeight) / 2;
+            case BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT -> safeScreenHeight - safeCardHeight - cardY;
+        };
+
+        return new ScreenPositionOverride(anchor, offsetX, offsetY);
     }
 
     private static LayoutResult placeAtAnchor(

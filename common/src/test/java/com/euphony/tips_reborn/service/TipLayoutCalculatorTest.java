@@ -1,5 +1,7 @@
 package com.euphony.tips_reborn.service;
 
+import com.euphony.tips_reborn.config.TipsRebornConfig;
+import com.euphony.tips_reborn.model.ScreenPositionOverride;
 import com.euphony.tips_reborn.model.TipAnchor;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.ControlAction;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.LayoutResult;
@@ -309,6 +311,65 @@ class TipLayoutCalculatorTest {
                 0.40f, cornerBlocker
         );
         assertTrue(blocked.isEmpty(), "Corner-covering widget must hide tip rather than jump to another corner");
+    }
+
+    @Test
+    void fromCardPositionRoundTripsAllNineAnchorsAndOffsets() {
+        int sw = 1000;
+        int sh = 600;
+
+        record Case(TipAnchor anchor, int offX, int offY) {
+        }
+
+        List<Case> cases = List.of(
+                new Case(TipAnchor.TOP_LEFT, 20, 15),
+                new Case(TipAnchor.TOP_CENTER, 12, 18),
+                new Case(TipAnchor.TOP_RIGHT, 24, 16),
+                new Case(TipAnchor.MIDDLE_LEFT, 18, -10),
+                new Case(TipAnchor.MIDDLE_CENTER, -14, 12),
+                new Case(TipAnchor.MIDDLE_RIGHT, 22, 8),
+                new Case(TipAnchor.BOTTOM_LEFT, 16, 20),
+                new Case(TipAnchor.BOTTOM_CENTER, -8, 14),
+                new Case(TipAnchor.BOTTOM_RIGHT, 20, 22)
+        );
+
+        for (Case tc : cases) {
+            LayoutResult forward = calc(sw, sh, tc.anchor(), tc.offX(), tc.offY());
+            Rect card = forward.cardRect();
+
+            ScreenPositionOverride inverse = TipLayoutCalculator.fromCardPosition(
+                    sw, sh, card.x(), card.y(), card.width(), card.height()
+            );
+            assertEquals(tc.anchor(), inverse.anchor(), "Anchor mismatch for " + tc);
+            assertEquals(tc.offX(), inverse.offsetX(), "offsetX mismatch for " + tc);
+            assertEquals(tc.offY(), inverse.offsetY(), "offsetY mismatch for " + tc);
+
+            LayoutResult roundTripped = calc(sw, sh, inverse.anchor(), inverse.offsetX(), inverse.offsetY());
+            assertEquals(card, roundTripped.cardRect(), "Round-tripped card rect mismatch for " + tc);
+        }
+    }
+
+    @Test
+    void fromCardPositionClampsExtremeOffsets() {
+        ScreenPositionOverride farNegative = TipLayoutCalculator.fromCardPosition(1000, 600, -1200, -900, 140, 40);
+        assertEquals(TipAnchor.TOP_LEFT, farNegative.anchor());
+        assertEquals(TipsRebornConfig.MIN_OFFSET, farNegative.offsetX());
+        assertEquals(TipsRebornConfig.MIN_OFFSET, farNegative.offsetY());
+
+        ScreenPositionOverride farPositive = TipLayoutCalculator.fromCardPosition(1000, 600, 2000, 1500, 140, 40);
+        assertEquals(TipAnchor.BOTTOM_RIGHT, farPositive.anchor());
+        assertEquals(TipsRebornConfig.MIN_OFFSET, farPositive.offsetX());
+        assertEquals(TipsRebornConfig.MIN_OFFSET, farPositive.offsetY());
+
+        ScreenPositionOverride hugeScreenCenter = TipLayoutCalculator.fromCardPosition(3000, 2000, 10, 10, 100, 40);
+        assertEquals(TipAnchor.TOP_LEFT, hugeScreenCenter.anchor());
+        assertEquals(10, hugeScreenCenter.offsetX());
+        assertEquals(10, hugeScreenCenter.offsetY());
+
+        ScreenPositionOverride largePositiveOffset = TipLayoutCalculator.fromCardPosition(3000, 2000, 700, 600, 100, 40);
+        assertEquals(TipAnchor.TOP_LEFT, largePositiveOffset.anchor());
+        assertEquals(TipsRebornConfig.MAX_OFFSET, largePositiveOffset.offsetX());
+        assertEquals(TipsRebornConfig.MAX_OFFSET, largePositiveOffset.offsetY());
     }
 
     private static void verifyControlsFitAndHitTest(TipLayoutCalculator.LayoutResult layout) {
