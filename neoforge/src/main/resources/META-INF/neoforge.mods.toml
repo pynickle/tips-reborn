@@ -23,7 +23,7 @@ side = "CLIENT"
 [[dependencies.tips_reborn]]
 modId = "minecraft"
 type = "required"
-versionRange = "[26.4,27)"
+versionRange = "[26.4,26.5)"
 ordering = "NONE"
 side = "CLIENT"
 
