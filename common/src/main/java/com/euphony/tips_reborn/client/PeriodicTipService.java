@@ -77,7 +77,7 @@ public final class PeriodicTipService {
                     ? resolved.title()
                     : Component.translatable("text.tips_reborn.toast.title")
                             .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
-            minecraft.getToasts().addToast(SystemToast.multiline(
+            minecraft.getToastManager().addToast(SystemToast.multiline(
                     minecraft,
                     PERIODIC_TOAST_ID,
                     toastTitle,
@@ -94,7 +94,7 @@ public final class PeriodicTipService {
                     resolved.body(),
                     categoryName
             );
-            minecraft.gui.getChat().addMessage(message);
+            minecraft.gui.getChat().addClientSystemMessage(message);
         }
     }
 }

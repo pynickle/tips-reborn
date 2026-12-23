@@ -27,13 +27,12 @@
     "tips_reborn.mixins.json"
   ],
   "depends": {
-    "fabricloader": ">=0.16.13",
-    "minecraft": "1.21.1",
-    "java": ">=21",
+    "fabricloader": ">=0.18.0",
+    "minecraft": "~26.1",
+    "java": ">=25",
     "fabric-api": "*"
   },
   "suggests": {
-    "yet_another_config_lib_v3": ">=3.6"
-  },
-  "accessWidener": "tips_reborn.accesswidener"
+    "yet_another_config_lib_v3": ">=3.9"
+  }
 }

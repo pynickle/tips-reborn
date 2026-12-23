@@ -13,15 +13,14 @@ import com.euphony.tips_reborn.service.TipLayoutCalculator;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.ControlAction;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.LayoutResult;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.Rect;
-import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Util;
 
 import java.util.List;
 import java.util.Objects;
@@ -38,7 +37,6 @@ public final class TipRenderer {
     private static final long FADE_OUT_MS = 200L;
     private static final long HOVER_FADE_MS = 150L;
     private static final long MAX_FRAME_GAP_MS = 1000L;
-    private static final int OVERLAY_Z_OFFSET = 200;
 
     private final TipBagScheduler scheduler = new TipBagScheduler();
 
@@ -87,7 +85,7 @@ public final class TipRenderer {
         clearHitState();
     }
 
-    public void render(GuiGraphics graphics, Screen screen, int mouseX, int mouseY) {
+    public void render(GuiGraphicsExtractor graphics, Screen screen, int mouseX, int mouseY) {
         Minecraft mc = Minecraft.getInstance();
         TipsRebornConfig config = TipsRebornConfig.get();
         if (mc == null
@@ -226,10 +224,7 @@ public final class TipRenderer {
 
         float alpha = computeAlpha(config, nowMs);
 
-        graphics.pose().pushPose();
-        graphics.pose().translate(0.0f, 0.0f, OVERLAY_Z_OFFSET);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        graphics.nextStratum();
 
         TipCardRenderer.renderCard(
                 graphics,
@@ -252,12 +247,9 @@ public final class TipRenderer {
             Optional<ControlAction> hoveredControl = layout.hitTestControl(mouseX, mouseY);
             if (hoveredControl.isPresent()) {
                 Component tooltip = TipCardRenderer.getControlTooltip(hoveredControl.get(), scheduler.isPaused());
-                graphics.renderTooltip(font, tooltip, mouseX, mouseY);
+                graphics.setTooltipForNextFrame(font, tooltip, mouseX, mouseY);
             }
         }
-
-        RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-        graphics.pose().popPose();
     }
 
     public boolean mouseClicked(Screen screen, double mouseX, double mouseY, int button) {

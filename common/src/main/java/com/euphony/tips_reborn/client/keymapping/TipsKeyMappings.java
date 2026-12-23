@@ -1,5 +1,6 @@
 package com.euphony.tips_reborn.client.keymapping;
 
+import com.euphony.tips_reborn.TipsReborn;
 import com.euphony.tips_reborn.client.TipRenderer;
 import com.euphony.tips_reborn.client.screen.TipBrowserScreen;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -12,6 +13,8 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen;
 import net.minecraft.client.gui.screens.inventory.BookEditScreen;
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 
 import java.util.List;
 
@@ -20,7 +23,7 @@ import java.util.List;
  * All defaults are unbound ({@link InputConstants#UNKNOWN}) to avoid conflicts.
  */
 public final class TipsKeyMappings {
-    public static final String CATEGORY = "key.categories.tips_reborn";
+    public static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(TipsReborn.id("tips_reborn"));
 
     public static final KeyMapping OPEN_BROWSER = new KeyMapping(
             "key.tips_reborn.open_browser",
@@ -69,22 +72,22 @@ public final class TipsKeyMappings {
      * Handles keyboard tip bindings while a {@link Screen} is open (e.g. Pause, Death, Title screens),
      * skipping when typing in a text box, editing a sign/book, or rebinding keys.
      */
-    public static boolean handleScreenKeyPress(Minecraft minecraft, Screen screen, int keyCode, int scanCode) {
-        if (minecraft == null || screen == null || shouldIgnoreScreenInput(screen)) {
+    public static boolean handleScreenKeyPress(Minecraft minecraft, Screen screen, KeyEvent event) {
+        if (minecraft == null || screen == null || event == null || shouldIgnoreScreenInput(screen)) {
             return false;
         }
 
-        if (!OPEN_BROWSER.isUnbound() && OPEN_BROWSER.matches(keyCode, scanCode)) {
+        if (!OPEN_BROWSER.isUnbound() && OPEN_BROWSER.matches(event)) {
             if (!(screen instanceof TipBrowserScreen)) {
                 minecraft.setScreen(new TipBrowserScreen(screen));
                 return true;
             }
             return false;
         }
-        if (!NEXT_TIP.isUnbound() && NEXT_TIP.matches(keyCode, scanCode)) {
+        if (!NEXT_TIP.isUnbound() && NEXT_TIP.matches(event)) {
             return TipRenderer.INSTANCE.nextTip();
         }
-        if (!PREVIOUS_TIP.isUnbound() && PREVIOUS_TIP.matches(keyCode, scanCode)) {
+        if (!PREVIOUS_TIP.isUnbound() && PREVIOUS_TIP.matches(event)) {
             return TipRenderer.INSTANCE.previousTip();
         }
         return false;
@@ -94,22 +97,22 @@ public final class TipsKeyMappings {
      * Handles mouse-button tip bindings while a {@link Screen} is open,
      * skipping when rebinding keys or editing text.
      */
-    public static boolean handleScreenMousePress(Minecraft minecraft, Screen screen, int button) {
-        if (minecraft == null || screen == null || shouldIgnoreScreenInput(screen)) {
+    public static boolean handleScreenMousePress(Minecraft minecraft, Screen screen, MouseButtonEvent event) {
+        if (minecraft == null || screen == null || event == null || shouldIgnoreScreenInput(screen)) {
             return false;
         }
 
-        if (!OPEN_BROWSER.isUnbound() && OPEN_BROWSER.matchesMouse(button)) {
+        if (!OPEN_BROWSER.isUnbound() && OPEN_BROWSER.matchesMouse(event)) {
             if (!(screen instanceof TipBrowserScreen)) {
                 minecraft.setScreen(new TipBrowserScreen(screen));
                 return true;
             }
             return false;
         }
-        if (!NEXT_TIP.isUnbound() && NEXT_TIP.matchesMouse(button)) {
+        if (!NEXT_TIP.isUnbound() && NEXT_TIP.matchesMouse(event)) {
             return TipRenderer.INSTANCE.nextTip();
         }
-        if (!PREVIOUS_TIP.isUnbound() && PREVIOUS_TIP.matchesMouse(button)) {
+        if (!PREVIOUS_TIP.isUnbound() && PREVIOUS_TIP.matchesMouse(event)) {
             return TipRenderer.INSTANCE.previousTip();
         }
         return false;

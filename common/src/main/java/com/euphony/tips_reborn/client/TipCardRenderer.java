@@ -1,11 +1,13 @@
 package com.euphony.tips_reborn.client;
 
+import com.euphony.tips_reborn.mixin.ScreenInvoker;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.ControlAction;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.LayoutResult;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.Rect;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.ActiveTextCollector;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -25,7 +27,7 @@ public final class TipCardRenderer {
     }
 
     public static void renderCard(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             Font font,
             LayoutResult layout,
             List<FormattedCharSequence> titleLines,
@@ -48,10 +50,10 @@ public final class TipCardRenderer {
         int localH = layout.localCardHeight();
         int accent = accentRgb & 0xFFFFFF;
 
-        graphics.pose().pushPose();
-        graphics.pose().translate(card.x(), card.y(), 0.0f);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(card.x(), card.y());
         if (Math.abs(renderScale - 1.0f) > 1e-4f) {
-            graphics.pose().scale(renderScale, renderScale, 1.0f);
+            graphics.pose().scale(renderScale, renderScale);
         }
 
         if (showBackgroundCard) {
@@ -60,7 +62,7 @@ public final class TipCardRenderer {
             int accentBarColor = withAlpha(accent, Math.round(0xEE * clampedAlpha));
 
             graphics.fill(0, 0, localW, localH, bgColor);
-            graphics.renderOutline(0, 0, localW, localH, borderColor);
+            graphics.outline(0, 0, localW, localH, borderColor);
             // 2px left category accent bar
             graphics.fill(0, 0, 2, localH, accentBarColor);
         }
@@ -70,31 +72,31 @@ public final class TipCardRenderer {
         int bodyDefaultColor = withAlpha(0xEAECEF, textAlpha);
 
         if (titleLines != null && !titleLines.isEmpty()) {
-            graphics.pose().pushPose();
-            graphics.pose().translate(layout.localTitleX(), layout.localTitleY(), 0.0f);
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(layout.localTitleX(), layout.localTitleY());
             if (Math.abs(textScale - 1.0f) > 1e-4f) {
-                graphics.pose().scale(textScale, textScale, 1.0f);
+                graphics.pose().scale(textScale, textScale);
             }
             int yCursor = 0;
             for (FormattedCharSequence line : titleLines) {
-                graphics.drawString(font, line, 0, yCursor, titleDefaultColor, true);
+                graphics.text(font, line, 0, yCursor, titleDefaultColor, true);
                 yCursor += font.lineHeight;
             }
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
 
         if (bodyLines != null && !bodyLines.isEmpty()) {
-            graphics.pose().pushPose();
-            graphics.pose().translate(layout.localTextX(), layout.localTextY(), 0.0f);
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(layout.localTextX(), layout.localTextY());
             if (Math.abs(textScale - 1.0f) > 1e-4f) {
-                graphics.pose().scale(textScale, textScale, 1.0f);
+                graphics.pose().scale(textScale, textScale);
             }
             int yCursor = 0;
             for (FormattedCharSequence line : bodyLines) {
-                graphics.drawString(font, line, 0, yCursor, bodyDefaultColor, true);
+                graphics.text(font, line, 0, yCursor, bodyDefaultColor, true);
                 yCursor += font.lineHeight;
             }
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
 
         Rect localBar = layout.localProgressBarRect();
@@ -120,7 +122,7 @@ public final class TipCardRenderer {
             }
         }
 
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
     public static Style findClickedStyle(
@@ -176,26 +178,63 @@ public final class TipCardRenderer {
             return null;
         }
         int relX = (int) Math.floor(textLocalX);
-        return font.getSplitter().componentStyleAtWidth(lines.get(lineIndex), relX);
+        int relY = (int) Math.floor(textLocalY - lineIndex * (double) font.lineHeight);
+        ActiveTextCollector.ClickableStyleFinder finder = new ActiveTextCollector.ClickableStyleFinder(font, relX, relY);
+        finder.accept(0, 0, lines.get(lineIndex));
+        return finder.result();
     }
 
     /**
-     * Delegates a text component click to {@link Screen#handleComponentClicked(Style)} safely,
-     * preventing crashes when {@code run_command} is clicked outside an active world and
-     * returning the actual handled state so unhandled clicks pass through.
+     * Delegates a text component click to vanilla {@link Screen} click handlers safely,
+     * preventing crashes when in-world events (e.g. {@code run_command}) are clicked outside
+     * an active world and returning the actual handled state so unhandled clicks pass through.
      */
     public static boolean handleComponentClickedSafely(Screen screen, Style clickedStyle) {
         if (screen == null || clickedStyle == null || clickedStyle.getClickEvent() == null) {
             return false;
         }
-        ClickEvent event = clickedStyle.getClickEvent();
-        if (event.getAction() == ClickEvent.Action.RUN_COMMAND) {
-            Minecraft mc = Minecraft.getInstance();
-            if (mc == null || mc.player == null) {
-                return false;
-            }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null) {
+            return false;
         }
-        return screen.handleComponentClicked(clickedStyle);
+        ClickEvent event = clickedStyle.getClickEvent();
+        return switch (event) {
+            case ClickEvent.OpenUrl openUrl -> ScreenInvoker.tips_reborn$clickUrlAction(mc, screen, openUrl.uri());
+            case ClickEvent.OpenFile ignored -> {
+                ScreenInvoker.tips_reborn$defaultHandleClickEvent(event, mc, screen);
+                yield true;
+            }
+            case ClickEvent.SuggestCommand ignored -> {
+                ScreenInvoker.tips_reborn$defaultHandleClickEvent(event, mc, screen);
+                yield true;
+            }
+            case ClickEvent.CopyToClipboard ignored -> {
+                ScreenInvoker.tips_reborn$defaultHandleClickEvent(event, mc, screen);
+                yield true;
+            }
+            case ClickEvent.RunCommand ignored -> {
+                if (mc.player == null) {
+                    yield false;
+                }
+                ScreenInvoker.tips_reborn$defaultHandleGameClickEvent(event, mc, screen);
+                yield true;
+            }
+            case ClickEvent.ShowDialog ignored -> {
+                if (mc.player == null) {
+                    yield false;
+                }
+                ScreenInvoker.tips_reborn$defaultHandleGameClickEvent(event, mc, screen);
+                yield true;
+            }
+            case ClickEvent.Custom ignored -> {
+                if (mc.player == null) {
+                    yield false;
+                }
+                ScreenInvoker.tips_reborn$defaultHandleGameClickEvent(event, mc, screen);
+                yield true;
+            }
+            default -> false;
+        };
     }
 
     public static int measureMaxLineWidth(Font font, List<FormattedCharSequence> lines) {
@@ -218,7 +257,7 @@ public final class TipCardRenderer {
     }
 
     private static void renderControlButton(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             ControlAction action,
             Rect rect,
             boolean hovered,
@@ -237,7 +276,7 @@ public final class TipCardRenderer {
                 : withAlpha(0xD0D5E0, Math.round(0xEE * alpha));
 
         graphics.fill(rect.x(), rect.y(), rect.right(), rect.bottom(), bg);
-        graphics.renderOutline(rect.x(), rect.y(), rect.width(), rect.height(), border);
+        graphics.outline(rect.x(), rect.y(), rect.width(), rect.height(), border);
 
         int cx = rect.x() + rect.width() / 2;
         int cy = rect.y() + rect.height() / 2;

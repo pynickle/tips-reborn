@@ -297,20 +297,20 @@ public final class ScreenLayoutSnapshotCache {
             }
         }
 
-        // PauseScreen#init() accesses client connection/player state; skip safely when out of world
-        if ("minecraft:pause".equals(normalizedKey) && !inWorld) {
+        // PauseScreen#init() and DeathScreen constructor access client connection/player state; skip safely when out of world
+        if (("minecraft:pause".equals(normalizedKey) || "minecraft:death".equals(normalizedKey)) && !inWorld) {
             markProbeFailed(normalizedKey);
             return Optional.empty();
         }
 
-        Screen probe = createSafeVanillaProbe(normalizedKey);
+        Screen probe = createSafeVanillaProbe(normalizedKey, mc);
         if (probe == null) {
             markProbeFailed(normalizedKey);
             return Optional.empty();
         }
 
         try {
-            probe.init(mc, guiW, guiH);
+            probe.init(guiW, guiH);
         } catch (Throwable t) {
             TipsReborn.LOGGER.debug("Off-screen probe for {} threw during init(): {}", normalizedKey, t.getMessage());
             markProbeFailed(normalizedKey);
@@ -466,12 +466,12 @@ public final class ScreenLayoutSnapshotCache {
         return TipsRebornConfig.getConfigDir().resolve(SNAPSHOT_FILE_NAME);
     }
 
-    private static Screen createSafeVanillaProbe(String normalizedKey) {
+    private static Screen createSafeVanillaProbe(String normalizedKey, Minecraft mc) {
         try {
             return switch (normalizedKey) {
                 case "minecraft:title" -> new TitleScreen();
                 case "minecraft:pause" -> new PauseScreen(true);
-                case "minecraft:death" -> new DeathScreen(null, false);
+                case "minecraft:death" -> (mc != null && mc.player != null) ? new DeathScreen(null, false, mc.player) : null;
                 case "minecraft:loading" -> new GenericMessageScreen(Component.literal("Loading..."));
                 default -> null;
             };

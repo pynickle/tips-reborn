@@ -14,19 +14,20 @@ import com.euphony.tips_reborn.service.TipBagScheduler;
 import com.euphony.tips_reborn.service.TipCategoryRegistry;
 import com.euphony.tips_reborn.service.TipLayoutCalculator;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.LayoutResult;
-import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Util;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -253,69 +254,69 @@ public final class TipBrowserScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         // Draw right-pane panel and border during background pass so action buttons render cleanly on top
         renderRightPaneBackground(graphics);
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         this.pendingTooltip = null;
-        super.render(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         // Header title & count
-        graphics.drawString(this.font, this.title, PADDING, 10, 0xFFFFFF, true);
+        graphics.text(this.font, this.title, PADDING, 10, 0xFFFFFFFF, true);
         int totalTips = TipManager.INSTANCE.getAllTips().size();
         Component countLabel = Component.translatable("gui.tips_reborn.browser.count", this.filteredTips.size(), totalTips);
         int countWidth = this.font.width(countLabel);
-        graphics.drawString(this.font, countLabel, this.width - PADDING - countWidth, 10, 0xB8C0D0, true);
+        graphics.text(this.font, countLabel, this.width - PADDING - countWidth, 10, 0xFFB8C0D0, true);
 
         // Empty state over list if no results
         if (this.filteredTips.isEmpty()) {
             Component emptyText = Component.translatable("gui.tips_reborn.browser.empty");
-            graphics.drawCenteredString(
+            graphics.centeredText(
                     this.font,
                     emptyText,
                     PADDING + this.listWidth / 2,
                     this.contentTop + Math.max(16, (this.contentBottom - this.contentTop) / 2 - 4),
-                    0xA0A8B8
+                    0xFFA0A8B8
             );
         }
 
-        // Right detail / preview pane contents (panel backdrop already drawn in renderBackground)
+        // Right detail / preview pane contents (panel backdrop already drawn in extractBackground)
         renderRightPaneContent(graphics, mouseX, mouseY);
 
         // Optional reload feedback in bottom bar
         if (this.statusFeedback != null && Util.getMillis() < this.statusFeedbackUntilMs) {
-            graphics.drawCenteredString(this.font, this.statusFeedback, this.width / 2, this.height - 20, 0x7EE081);
+            graphics.centeredText(this.font, this.statusFeedback, this.width / 2, this.height - 20, 0xFF7EE081);
         }
 
         // Render hovered status icon tooltip on top of everything
         if (this.pendingTooltip != null) {
-            graphics.renderTooltip(this.font, this.pendingTooltip, mouseX, mouseY);
+            graphics.setTooltipForNextFrame(this.font, this.pendingTooltip, mouseX, mouseY);
         }
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (event.button() == 0
                 && this.previewLayout != null
-                && mouseY < this.previewClipBottom
-                && this.previewLayout.isPointInsideCard(mouseX, mouseY)) {
+                && event.y() < this.previewClipBottom
+                && this.previewLayout.isPointInsideCard(event.x(), event.y())) {
             Style clicked = TipCardRenderer.findClickedStyle(
                     this.font,
                     this.previewLayout,
                     this.previewTitleLines,
                     this.previewBodyLines,
-                    mouseX,
-                    mouseY
+                    event.x(),
+                    event.y()
             );
             if (TipCardRenderer.handleComponentClickedSafely(this, clicked)) {
                 return true;
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
@@ -325,7 +326,7 @@ public final class TipBrowserScreen extends Screen {
         }
     }
 
-    private void renderRightPaneBackground(GuiGraphics graphics) {
+    private void renderRightPaneBackground(GuiGraphicsExtractor graphics) {
         int paneX = this.rightPaneX;
         int paneY = this.contentTop;
         int paneW = this.rightPaneWidth;
@@ -334,10 +335,10 @@ public final class TipBrowserScreen extends Screen {
             return;
         }
         graphics.fill(paneX, paneY, paneX + paneW, paneY + paneH, 0xAA10131A);
-        graphics.renderOutline(paneX, paneY, paneW, paneH, 0xFF333A4A);
+        graphics.outline(paneX, paneY, paneW, paneH, 0xFF333A4A);
     }
 
-    private void renderRightPaneContent(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void renderRightPaneContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         int paneX = this.rightPaneX;
         int paneY = this.contentTop;
         int paneW = this.rightPaneWidth;
@@ -351,7 +352,7 @@ public final class TipBrowserScreen extends Screen {
             this.previewTitleLines = List.of();
             this.previewBodyLines = List.of();
             Component empty = Component.translatable("gui.tips_reborn.browser.empty");
-            graphics.drawCenteredString(this.font, empty, paneX + paneW / 2, paneY + paneH / 2 - 4, 0x8F97A8);
+            graphics.centeredText(this.font, empty, paneX + paneW / 2, paneY + paneH / 2 - 4, 0xFF8F97A8);
             return;
         }
 
@@ -371,7 +372,7 @@ public final class TipBrowserScreen extends Screen {
             this.pendingTooltip = getStatusTooltip(status);
         }
 
-        graphics.drawString(
+        graphics.text(
                 this.font,
                 this.cachedPreviewHeaderTitle,
                 innerX,
@@ -416,7 +417,7 @@ public final class TipBrowserScreen extends Screen {
             int xCursor = innerX;
             int remaining = innerW;
             String drawnLabel = this.font.plainSubstrByWidth(this.cachedPreviewCategoryLabel, remaining);
-            graphics.drawString(this.font, drawnLabel, xCursor, cursorY, COLOR_LABEL, false);
+            graphics.text(this.font, drawnLabel, xCursor, cursorY, COLOR_LABEL, false);
             int labelW = this.font.width(drawnLabel);
             xCursor += labelW;
             remaining -= labelW;
@@ -426,7 +427,7 @@ public final class TipBrowserScreen extends Screen {
                 xCursor += 8;
                 remaining -= 8;
                 String drawnCat = this.font.plainSubstrByWidth(this.cachedPreviewCategoryName, remaining);
-                graphics.drawString(this.font, drawnCat, xCursor, cursorY, this.cachedPreviewCategoryColor, false);
+                graphics.text(this.font, drawnCat, xCursor, cursorY, this.cachedPreviewCategoryColor, false);
             }
             cursorY += 12;
         }
@@ -440,7 +441,7 @@ public final class TipBrowserScreen extends Screen {
         // 4. ID (wrapped cleanly so long IDs never clip past the right pane border)
         int idLineStep = this.font.lineHeight + 1;
         if (cursorY + this.font.lineHeight <= metaLimitY) {
-            graphics.drawString(this.font, this.cachedPreviewIdLabel, innerX, cursorY, COLOR_LABEL, false);
+            graphics.text(this.font, this.cachedPreviewIdLabel, innerX, cursorY, COLOR_LABEL, false);
             if (!this.cachedPreviewInlineIdValue) {
                 cursorY += idLineStep;
             }
@@ -448,7 +449,7 @@ public final class TipBrowserScreen extends Screen {
                 if (cursorY + this.font.lineHeight > metaLimitY) {
                     break;
                 }
-                graphics.drawString(this.font, idLine, this.cachedPreviewIdValueX, cursorY, COLOR_ID_VALUE, false);
+                graphics.text(this.font, idLine, this.cachedPreviewIdValueX, cursorY, COLOR_ID_VALUE, false);
                 cursorY += idLineStep;
             }
         }
@@ -578,7 +579,7 @@ public final class TipBrowserScreen extends Screen {
         this.cachedPreviewInnerW = -1;
     }
 
-    private void drawColoredSegments(GuiGraphics graphics, int x, int y, int maxWidth, List<ColoredSegment> segments) {
+    private void drawColoredSegments(GuiGraphicsExtractor graphics, int x, int y, int maxWidth, List<ColoredSegment> segments) {
         int cursorX = x;
         int remaining = maxWidth;
         for (ColoredSegment seg : segments) {
@@ -593,7 +594,7 @@ public final class TipBrowserScreen extends Screen {
             if (clipped.isEmpty()) {
                 break;
             }
-            graphics.drawString(this.font, clipped, cursorX, y, seg.color(), false);
+            graphics.text(this.font, clipped, cursorX, y, seg.color(), false);
             int w = this.font.width(clipped);
             cursorX += w;
             remaining -= w;
@@ -627,9 +628,9 @@ public final class TipBrowserScreen extends Screen {
     }
 
     /**
-     * Renders a crisp 9x9 font-independent pixel status badge using {@link GuiGraphics#fill}.
+     * Renders a crisp 9x9 font-independent pixel status badge using {@link GuiGraphicsExtractor#fill}.
      */
-    private static void renderStatusIcon(GuiGraphics graphics, int x, int y, TipStatus status) {
+    private static void renderStatusIcon(GuiGraphicsExtractor graphics, int x, int y, TipStatus status) {
         int bgColor = switch (status) {
             case MUTED -> COLOR_STATUS_MUTED_BG;
             case MATCHES -> COLOR_STATUS_MATCHES_BG;
@@ -922,7 +923,7 @@ public final class TipBrowserScreen extends Screen {
                 this.setSelected(null);
                 TipBrowserScreen.this.selectedTipId = null;
             }
-            this.setScrollAmount(Math.min(this.getScrollAmount(), this.getMaxScroll()));
+            this.setScrollAmount(Math.min(this.scrollAmount(), this.maxScrollAmount()));
         }
 
         void refreshStatuses() {
@@ -951,7 +952,7 @@ public final class TipBrowserScreen extends Screen {
         }
 
         @Override
-        protected int getScrollbarPosition() {
+        protected int scrollBarX() {
             return this.getX() + this.width - 6;
         }
     }
@@ -981,18 +982,18 @@ public final class TipBrowserScreen extends Screen {
         }
 
         @Override
-        public void render(
-                GuiGraphics graphics,
-                int index,
-                int top,
-                int left,
-                int width,
-                int height,
+        public void extractContent(
+                GuiGraphicsExtractor graphics,
                 int mouseX,
                 int mouseY,
                 boolean hovered,
                 float partialTick
         ) {
+            int left = this.getContentX();
+            int top = this.getContentY();
+            int width = this.getContentWidth();
+            int height = this.getContentHeight();
+
             TipStatus status = this.cachedStatus;
             boolean muted = status == TipStatus.MUTED;
 
@@ -1016,12 +1017,12 @@ public final class TipBrowserScreen extends Screen {
                 this.cachedTitleMaxW = titleMaxW;
                 this.cachedTitleSnippet = TipBrowserScreen.this.font.plainSubstrByWidth(this.rawTitle, titleMaxW);
             }
-            graphics.drawString(
+            graphics.text(
                     TipBrowserScreen.this.font,
                     this.cachedTitleSnippet,
                     left + 6,
                     top + 3,
-                    muted ? 0x8F95A3 : 0xF0F2F7,
+                    muted ? 0xFF8F95A3 : 0xFFF0F2F7,
                     false
             );
 
@@ -1031,19 +1032,19 @@ public final class TipBrowserScreen extends Screen {
                 this.cachedBodyMaxW = snippetMaxW;
                 this.cachedBodySnippet = TipBrowserScreen.this.font.plainSubstrByWidth(this.rawBody, snippetMaxW);
             }
-            graphics.drawString(
+            graphics.text(
                     TipBrowserScreen.this.font,
                     this.cachedBodySnippet,
                     left + 6,
                     top + 16,
-                    muted ? 0x697080 : 0xAAB2C2,
+                    muted ? 0xFF697080 : 0xFFAAB2C2,
                     false
             );
         }
 
         @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (button == 0) {
+        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            if (event.button() == 0) {
                 TipBrowserScreen.this.selectTip(this.tip);
                 return true;
             }

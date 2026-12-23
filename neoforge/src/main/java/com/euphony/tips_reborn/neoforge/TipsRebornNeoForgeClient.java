@@ -11,9 +11,9 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModLoadingContext;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
@@ -28,8 +28,8 @@ public final class TipsRebornNeoForgeClient {
                 () -> (client, parent) -> ConfigScreens.open(parent)
         );
 
-        modBus.addListener((RegisterClientReloadListenersEvent event) ->
-                event.registerReloadListener((ResourceManagerReloadListener) TipManager.INSTANCE::reload));
+        modBus.addListener((AddClientReloadListenersEvent event) ->
+                event.addListener(TipsReborn.id("tips"), (ResourceManagerReloadListener) TipManager.INSTANCE::reload));
 
         modBus.addListener((RegisterKeyMappingsEvent event) ->
                 TipsKeyMappings.ALL.forEach(event::register));

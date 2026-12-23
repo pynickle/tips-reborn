@@ -3,7 +3,7 @@ package com.euphony.tips_reborn.client.screen;
 import com.euphony.tips_reborn.config.TipsRebornConfig;
 import com.euphony.tips_reborn.service.PeriodicMessageFormatter;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -193,35 +193,35 @@ public final class ChatFormatEditorScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, this.titleY, 0xFFFFFF);
+        graphics.centeredText(this.font, this.title, this.width / 2, this.titleY, 0xFFFFFFFF);
 
-        graphics.drawString(
+        graphics.text(
                 this.font,
                 Component.translatable("gui.tips_reborn.chat_format.placeholders"),
                 this.contentX,
                 this.placeholdersLabelY,
-                0xB8C0D0,
+                0xFFB8C0D0,
                 false
         );
 
-        graphics.drawString(
+        graphics.text(
                 this.font,
                 Component.translatable("gui.tips_reborn.chat_format.colors"),
                 this.contentX,
                 this.colorsLabelY,
-                0xB8C0D0,
+                0xFFB8C0D0,
                 false
         );
 
-        graphics.drawString(
+        graphics.text(
                 this.font,
                 Component.translatable("gui.tips_reborn.chat_format.preview"),
                 this.contentX,
                 this.previewLabelY,
-                0xB8C0D0,
+                0xFFB8C0D0,
                 false
         );
 
@@ -235,14 +235,14 @@ public final class ChatFormatEditorScreen extends Screen {
         }
     }
 
-    private void renderPreviewBox(GuiGraphics graphics) {
+    private void renderPreviewBox(GuiGraphicsExtractor graphics) {
         int x = this.contentX;
         int y = this.previewBoxY;
         int w = this.contentWidth;
         int h = this.previewBoxHeight;
 
         graphics.fill(x, y, x + w, y + h, 0xB8000000);
-        graphics.renderOutline(x, y, w, h, 0xFF3A4252);
+        graphics.outline(x, y, w, h, 0xFF3A4252);
 
         int padX = 8;
         int padY = 6;
@@ -250,7 +250,7 @@ public final class ChatFormatEditorScreen extends Screen {
         int lineY = y + padY;
         int lineStep = this.font.lineHeight + 2;
         for (FormattedCharSequence line : this.previewLines) {
-            graphics.drawString(this.font, line, x + padX, lineY, 0xFFFFFF, true);
+            graphics.text(this.font, line, x + padX, lineY, 0xFFFFFFFF, true);
             lineY += lineStep;
         }
         graphics.disableScissor();
@@ -304,7 +304,7 @@ public final class ChatFormatEditorScreen extends Screen {
         this.onClose();
     }
 
-    private static final class ColorCodeButton extends Button {
+    private static final class ColorCodeButton extends Button.Plain {
         private final int swatchColor;
 
         private ColorCodeButton(
@@ -321,8 +321,8 @@ public final class ChatFormatEditorScreen extends Screen {
         }
 
         @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            super.renderWidget(graphics, mouseX, mouseY, partialTick);
+        protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+            super.extractContents(graphics, mouseX, mouseY, partialTick);
             if (this.width >= 8 && this.height >= 8) {
                 graphics.fill(
                         this.getX() + 2,

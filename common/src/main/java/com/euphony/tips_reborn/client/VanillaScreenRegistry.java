@@ -18,7 +18,6 @@ import net.minecraft.client.gui.screens.InBedChatScreen;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.ProgressScreen;
-import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.WinScreen;
@@ -160,9 +159,6 @@ public final class VanillaScreenRegistry {
 
         if (LevelLoadingScreen.class.isAssignableFrom(screenClass)) {
             ids.add("minecraft:loading");
-        } else if (ReceivingLevelScreen.class.isAssignableFrom(screenClass)) {
-            ids.add("minecraft:receiving_level");
-            ids.add("minecraft:loading");
         } else if (ProgressScreen.class.isAssignableFrom(screenClass)) {
             ids.add("minecraft:progress");
             ids.add("minecraft:loading");
@@ -211,7 +207,6 @@ public final class VanillaScreenRegistry {
 
     private static boolean isLoadingOrConnectionScreen(Screen screen) {
         return screen instanceof LevelLoadingScreen
-                || screen instanceof ReceivingLevelScreen
                 || screen instanceof ProgressScreen
                 || screen instanceof GenericMessageScreen
                 || screen instanceof ConnectScreen

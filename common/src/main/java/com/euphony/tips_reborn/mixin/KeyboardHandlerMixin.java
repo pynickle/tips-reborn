@@ -3,6 +3,7 @@ package com.euphony.tips_reborn.mixin;
 import com.euphony.tips_reborn.client.keymapping.TipsKeyMappings;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.KeyEvent;
 import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,21 +20,19 @@ public abstract class KeyboardHandlerMixin {
 
     @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
     private void tips_reborn$onKeyPress(
-            long windowPointer,
-            int key,
-            int scanCode,
+            long handle,
             int action,
-            int modifiers,
+            KeyEvent event,
             CallbackInfo ci
     ) {
-        if (action != GLFW.GLFW_PRESS || windowPointer != this.minecraft.getWindow().getWindow()) {
+        if (action != GLFW.GLFW_PRESS || handle != this.minecraft.getWindow().handle()) {
             return;
         }
         if (this.minecraft.getOverlay() != null) {
             return;
         }
         if (this.minecraft.screen != null
-                && TipsKeyMappings.handleScreenKeyPress(this.minecraft, this.minecraft.screen, key, scanCode)) {
+                && TipsKeyMappings.handleScreenKeyPress(this.minecraft, this.minecraft.screen, event)) {
             ci.cancel();
         }
     }

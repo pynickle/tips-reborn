@@ -13,27 +13,24 @@ Contextual, customizable gameplay tips for Minecraft loading, pause, death, slee
 '''
 logoFile = "icon.png"
 
-[[accessTransformers]]
-file = "META-INF/accesstransformer.cfg"
-
 [[dependencies.tips_reborn]]
 modId = "neoforge"
 type = "required"
-versionRange = "[21,)"
+versionRange = "[26.1,)"
 ordering = "NONE"
 side = "CLIENT"
 
 [[dependencies.tips_reborn]]
 modId = "minecraft"
 type = "required"
-versionRange = "[1.21.1,1.21.2)"
+versionRange = "[26.1,26.2)"
 ordering = "NONE"
 side = "CLIENT"
 
 [[dependencies.tips_reborn]]
 modId = "yet_another_config_lib_v3"
 type = "optional"
-versionRange = "[3.6,)"
+versionRange = "[3.9,)"
 ordering = "NONE"
 side = "CLIENT"
 

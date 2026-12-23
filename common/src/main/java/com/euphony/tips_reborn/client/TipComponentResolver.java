@@ -9,15 +9,18 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.Style;
+import net.minecraft.resources.RegistryOps;
 
-import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -28,7 +31,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class TipComponentResolver {
     private static final Map<TipId, ResolvedTip> CACHE = new ConcurrentHashMap<>();
     private static final Map<TipId, Component> CATEGORY_NAME_CACHE = new ConcurrentHashMap<>();
-    private static final List<String> MODERN_CLICK_VALUE_KEYS = List.of("url", "command", "path", "page");
     private static volatile long cachedCategoryVersion = -1L;
 
     private TipComponentResolver() {
@@ -156,10 +158,10 @@ public final class TipComponentResolver {
     }
 
     /**
-     * Recursively clones and normalizes modern snake_case text component JSON
-     * ({@code click_event} with {@code url}/{@code command}/{@code path}/{@code page}, and {@code hover_event})
-     * into Minecraft 1.21.1's camelCase {@code clickEvent}/{@code hoverEvent} structure without mutating the input.
-     * Native 1.21.1 {@code clickEvent}/{@code hoverEvent} objects are preserved directly.
+     * Recursively clones text component JSON for Minecraft 26.1.2 without mutating the input.
+     * Native snake_case {@code click_event} and {@code hover_event} objects are preserved directly,
+     * while legacy camelCase {@code clickEvent}/{@code hoverEvent} payloads are normalized to
+     * 26.1.2's {@code ComponentSerialization.CODEC} schema.
      */
     public static JsonElement normalizeComponentJson(JsonElement element) {
         if (element == null) {
@@ -181,48 +183,92 @@ public final class TipComponentResolver {
 
         for (Map.Entry<String, JsonElement> entry : src.entrySet()) {
             String key = entry.getKey();
-            if ("click_event".equals(key) || "hover_event".equals(key)) {
+            if ("clickEvent".equals(key) || "hoverEvent".equals(key)) {
                 continue;
             }
-            out.add(key, normalizeComponentJson(entry.getValue()));
-        }
-
-        if (src.has("click_event") && !out.has("clickEvent")) {
-            JsonElement clickEl = src.get("click_event");
-            if (clickEl != null && clickEl.isJsonObject()) {
-                out.add("clickEvent", normalizeClickEventObject(clickEl.getAsJsonObject()));
+            if ("click_event".equals(key) && entry.getValue() != null && entry.getValue().isJsonObject()) {
+                out.add("click_event", normalizeClickEventObject(entry.getValue().getAsJsonObject()));
+            } else if ("hover_event".equals(key) && entry.getValue() != null && entry.getValue().isJsonObject()) {
+                out.add("hover_event", normalizeHoverEventObject(entry.getValue().getAsJsonObject()));
             } else {
-                out.add("clickEvent", normalizeComponentJson(clickEl));
+                out.add(key, normalizeComponentJson(entry.getValue()));
             }
         }
 
-        if (src.has("hover_event") && !out.has("hoverEvent")) {
-            out.add("hoverEvent", normalizeComponentJson(src.get("hover_event")));
+        if (src.has("clickEvent") && !out.has("click_event")) {
+            JsonElement clickEl = src.get("clickEvent");
+            if (clickEl != null && clickEl.isJsonObject()) {
+                out.add("click_event", normalizeClickEventObject(clickEl.getAsJsonObject()));
+            } else {
+                out.add("click_event", normalizeComponentJson(clickEl));
+            }
+        }
+
+        if (src.has("hoverEvent") && !out.has("hover_event")) {
+            JsonElement hoverEl = src.get("hoverEvent");
+            if (hoverEl != null && hoverEl.isJsonObject()) {
+                out.add("hover_event", normalizeHoverEventObject(hoverEl.getAsJsonObject()));
+            } else {
+                out.add("hover_event", normalizeComponentJson(hoverEl));
+            }
         }
 
         return out;
     }
 
     private static JsonObject normalizeClickEventObject(JsonObject src) {
+        String action = (src.has("action") && src.get("action").isJsonPrimitive())
+                ? src.get("action").getAsString().toLowerCase(Locale.ROOT)
+                : "";
+        String targetValueKey = switch (action) {
+            case "open_url" -> "url";
+            case "open_file" -> "path";
+            case "run_command", "suggest_command" -> "command";
+            case "change_page" -> "page";
+            default -> "value";
+        };
+
         JsonObject out = new JsonObject();
         for (Map.Entry<String, JsonElement> entry : src.entrySet()) {
             String key = entry.getKey();
-            if (MODERN_CLICK_VALUE_KEYS.contains(key)) {
+            if ("value".equals(key) && !"value".equals(targetValueKey)) {
                 continue;
             }
             out.add(key, normalizeComponentJson(entry.getValue()));
         }
 
-        if (!out.has("value")) {
-            for (String modernKey : MODERN_CLICK_VALUE_KEYS) {
-                if (src.has(modernKey) && !src.get(modernKey).isJsonNull()) {
-                    JsonElement val = src.get(modernKey);
-                    if (val.isJsonPrimitive()) {
-                        out.add("value", new JsonPrimitive(val.getAsString()));
-                        break;
-                    }
+        if (!"value".equals(targetValueKey) && !out.has(targetValueKey) && src.has("value") && !src.get("value").isJsonNull()) {
+            JsonElement legacyVal = src.get("value");
+            if ("change_page".equals(action) && legacyVal.isJsonPrimitive()) {
+                try {
+                    out.add("page", new JsonPrimitive(Integer.parseInt(legacyVal.getAsString().trim())));
+                } catch (NumberFormatException ignored) {
+                    out.add("page", legacyVal.deepCopy());
                 }
+            } else {
+                out.add(targetValueKey, normalizeComponentJson(legacyVal));
             }
+        }
+        return out;
+    }
+
+    private static JsonObject normalizeHoverEventObject(JsonObject src) {
+        String action = (src.has("action") && src.get("action").isJsonPrimitive())
+                ? src.get("action").getAsString().toLowerCase(Locale.ROOT)
+                : "";
+        boolean isShowText = "show_text".equals(action);
+
+        JsonObject out = new JsonObject();
+        for (Map.Entry<String, JsonElement> entry : src.entrySet()) {
+            String key = entry.getKey();
+            if (isShowText && "contents".equals(key)) {
+                continue;
+            }
+            out.add(key, normalizeComponentJson(entry.getValue()));
+        }
+
+        if (isShowText && !out.has("value") && src.has("contents")) {
+            out.add("value", normalizeComponentJson(src.get("contents")));
         }
         return out;
     }
@@ -276,7 +322,11 @@ public final class TipComponentResolver {
     private static Component parseComponent(JsonElement json, HolderLookup.Provider provider, String context) {
         try {
             JsonElement normalized = normalizeComponentJson(json);
-            MutableComponent parsed = Component.Serializer.fromJson(normalized, provider);
+            RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, provider);
+            DataResult<Component> result = ComponentSerialization.CODEC.parse(ops, normalized);
+            Component parsed = result.resultOrPartial(err ->
+                    TipsReborn.LOGGER.warn("Failed to deserialize text component for {}: {}", context, err)
+            ).orElse(null);
             if (parsed != null) {
                 return parsed;
             }

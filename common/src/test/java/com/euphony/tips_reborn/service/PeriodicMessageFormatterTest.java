@@ -8,6 +8,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import org.junit.jupiter.api.Test;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -88,7 +89,7 @@ class PeriodicMessageFormatterTest {
 
     @Test
     void preservesRichStylingAndClickEventsInsideTextPlaceholder() {
-        ClickEvent clickEvent = new ClickEvent(ClickEvent.Action.OPEN_URL, "https://github.com/pynickle/tips-reborn");
+        ClickEvent clickEvent = new ClickEvent.OpenUrl(URI.create("https://github.com/pynickle/tips-reborn"));
         MutableComponent body = Component.literal("Click ")
                 .append(Component.literal("GitHub").withStyle(style -> style
                         .withColor(ChatFormatting.AQUA)

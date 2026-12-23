@@ -12,11 +12,13 @@ import com.euphony.tips_reborn.service.TipLayoutCalculator.LayoutResult;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.Rect;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -94,6 +96,8 @@ public final class ScreenPositionEditorScreen extends Screen {
 
     private String selectedKey = BUILT_IN_PRESETS.get(0).key();
     private boolean syncingControls;
+    private String lastValidOffsetX = "0";
+    private String lastValidOffsetY = "0";
 
     private ScreenListWidget screenList;
     private EditBox customTargetBox;
@@ -257,7 +261,6 @@ public final class ScreenPositionEditorScreen extends Screen {
         cursorX += xyLabelW;
         this.offsetXBox = new EditBox(this.font, cursorX, this.controlsRowY, numBoxW, CONTROLS_ROW_HEIGHT, Component.literal("X"));
         this.offsetXBox.setMaxLength(5);
-        this.offsetXBox.setFilter(ScreenPositionEditorScreen::isSignedIntegerPrefix);
         this.offsetXBox.setResponder(this::onOffsetXEdited);
         this.addRenderableWidget(this.offsetXBox);
         cursorX += numBoxW + gap;
@@ -266,7 +269,6 @@ public final class ScreenPositionEditorScreen extends Screen {
         cursorX += xyLabelW;
         this.offsetYBox = new EditBox(this.font, cursorX, this.controlsRowY, numBoxW, CONTROLS_ROW_HEIGHT, Component.literal("Y"));
         this.offsetYBox.setMaxLength(5);
-        this.offsetYBox.setFilter(ScreenPositionEditorScreen::isSignedIntegerPrefix);
         this.offsetYBox.setResponder(this::onOffsetYEdited);
         this.addRenderableWidget(this.offsetYBox);
         cursorX += numBoxW + gap;
@@ -305,39 +307,39 @@ public final class ScreenPositionEditorScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         // Right pane backdrop drawn in background pass so interactive widgets render cleanly on top
         graphics.fill(this.rightPaneX, this.contentTop, this.rightPaneX + this.rightPaneWidth, this.contentBottom, COLOR_PANEL_BG);
-        graphics.renderOutline(this.rightPaneX, this.contentTop, this.rightPaneWidth, this.contentBottom - this.contentTop, COLOR_PANEL_BORDER);
+        graphics.outline(this.rightPaneX, this.contentTop, this.rightPaneWidth, this.contentBottom - this.contentTop, COLOR_PANEL_BORDER);
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, 9, 0xFFFFFF);
+        graphics.centeredText(this.font, this.title, this.width / 2, 9, 0xFFFFFFFF);
 
         renderRightPane(graphics, mouseX, mouseY);
 
         // X: and Y: labels next to offset EditBoxes
         int labelY = this.controlsRowY + (CONTROLS_ROW_HEIGHT - this.font.lineHeight) / 2;
-        graphics.drawString(this.font, "X:", this.offsetXLabelX, labelY, 0xFFB8C0D0, false);
-        graphics.drawString(this.font, "Y:", this.offsetYLabelX, labelY, 0xFFB8C0D0, false);
+        graphics.text(this.font, "X:", this.offsetXLabelX, labelY, 0xFFB8C0D0, false);
+        graphics.text(this.font, "Y:", this.offsetYLabelX, labelY, 0xFFB8C0D0, false);
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && isPointInsideMiniCard(mouseX, mouseY)) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (event.button() == 0 && isPointInsideMiniCard(event.x(), event.y())) {
             this.setFocused(null);
             this.draggingCard = true;
-            this.dragGrabOffsetX = mouseX - this.miniCardX;
-            this.dragGrabOffsetY = mouseY - this.miniCardY;
+            this.dragGrabOffsetX = event.x() - this.miniCardX;
+            this.dragGrabOffsetY = event.y() - this.miniCardY;
             return true;
         }
 
-        if (button == 0 && isPointInsideCanvas(mouseX, mouseY)) {
-            TipAnchor snapped = hitTestAnchorDot(mouseX, mouseY);
+        if (event.button() == 0 && isPointInsideCanvas(event.x(), event.y())) {
+            TipAnchor snapped = hitTestAnchorDot(event.x(), event.y());
             if (snapped != null) {
                 this.setFocused(null);
                 snapToAnchor(snapped);
@@ -345,36 +347,37 @@ public final class ScreenPositionEditorScreen extends Screen {
             }
         }
 
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (this.draggingCard && button == 0) {
-            updatePositionFromDrag(mouseX, mouseY);
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (this.draggingCard && event.button() == 0) {
+            updatePositionFromDrag(event.x(), event.y());
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button == 0 && this.draggingCard) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (event.button() == 0 && this.draggingCard) {
             this.draggingCard = false;
             return true;
         }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
+        int keyCode = event.key();
         if ((keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER)
                 && this.customTargetBox != null
                 && this.customTargetBox.isFocused()) {
             addCustomTarget();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
@@ -384,7 +387,7 @@ public final class ScreenPositionEditorScreen extends Screen {
         }
     }
 
-    private void renderRightPane(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void renderRightPane(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         TipsRebornConfig config = TipsRebornConfig.get();
         Optional<ScreenLayoutSnapshot> snapshotOpt = ScreenLayoutSnapshotCache.INSTANCE.getOrProbeSnapshot(
                 this.selectedKey,
@@ -400,8 +403,8 @@ public final class ScreenPositionEditorScreen extends Screen {
         int headerRight = this.rightPaneX + this.rightPaneWidth - 8;
         int maxTitleW = Math.max(40, (headerRight - badgeW - 8) - this.canvasAvailX);
         String headerName = this.font.plainSubstrByWidth(getDisplayLabel(this.selectedKey).getString(), maxTitleW);
-        graphics.drawString(this.font, headerName, this.canvasAvailX, this.rightHeaderY, 0xFFF2F5FA, true);
-        graphics.drawString(this.font, layoutBadge, headerRight - badgeW, this.rightHeaderY, layoutBadgeColor, false);
+        graphics.text(this.font, headerName, this.canvasAvailX, this.rightHeaderY, 0xFFF2F5FA, true);
+        graphics.text(this.font, layoutBadge, headerRight - badgeW, this.rightHeaderY, layoutBadgeColor, false);
 
         // Compute virtual dimensions & centered aspect-preserving canvas rect
         int fallbackW = (this.minecraft != null && this.minecraft.getWindow() != null)
@@ -524,7 +527,7 @@ public final class ScreenPositionEditorScreen extends Screen {
             int hy = this.canvasY + (this.canvasH - totalH) / 2;
             for (FormattedCharSequence line : hintLines) {
                 int lw = this.font.width(line);
-                graphics.drawString(this.font, line, this.canvasX + (this.canvasW - lw) / 2, hy, 0xFF7B8599, false);
+                graphics.text(this.font, line, this.canvasX + (this.canvasW - lw) / 2, hy, 0xFF7B8599, false);
                 hy += this.font.lineHeight + 1;
             }
         }
@@ -533,9 +536,9 @@ public final class ScreenPositionEditorScreen extends Screen {
         renderAnchorDots(graphics, effective.anchor(), mouseX, mouseY);
 
         // Render scaled miniature Tip Card
-        graphics.pose().pushPose();
-        graphics.pose().translate(this.canvasX, this.canvasY, 0.0f);
-        graphics.pose().scale(this.canvasScale, this.canvasScale, 1.0f);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(this.canvasX, this.canvasY);
+        graphics.pose().scale(this.canvasScale, this.canvasScale);
         TipCardRenderer.renderCard(
                 graphics,
                 this.font,
@@ -552,15 +555,15 @@ public final class ScreenPositionEditorScreen extends Screen {
                 -1000,
                 -1000
         );
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
 
         // Highlight card outline on hover/drag/overlap
         boolean hoveringCard = isPointInsideMiniCard(mouseX, mouseY);
         if (hiddenByOverlap) {
             graphics.fill(this.miniCardX, this.miniCardY, this.miniCardX + this.miniCardW, this.miniCardY + this.miniCardH, 0x44E05A5A);
-            graphics.renderOutline(this.miniCardX, this.miniCardY, this.miniCardW, this.miniCardH, COLOR_COLLIDE_RED);
+            graphics.outline(this.miniCardX, this.miniCardY, this.miniCardW, this.miniCardH, COLOR_COLLIDE_RED);
         } else if (this.draggingCard || hoveringCard) {
-            graphics.renderOutline(
+            graphics.outline(
                     this.miniCardX - 1,
                     this.miniCardY - 1,
                     this.miniCardW + 2,
@@ -572,7 +575,7 @@ public final class ScreenPositionEditorScreen extends Screen {
         graphics.disableScissor();
 
         // Crisp outer canvas frame
-        graphics.renderOutline(this.canvasX, this.canvasY, this.canvasW, this.canvasH, COLOR_CANVAS_BORDER);
+        graphics.outline(this.canvasX, this.canvasY, this.canvasW, this.canvasH, COLOR_CANVAS_BORDER);
 
         // Status line below canvas
         Component statusText;
@@ -588,13 +591,13 @@ public final class ScreenPositionEditorScreen extends Screen {
             statusText = Component.translatable("gui.tips_reborn.screen_positions.status.fits");
             statusColor = COLOR_FIT_GREEN;
         }
-        graphics.drawString(this.font, statusText, this.canvasAvailX, this.statusLineY, statusColor, false);
+        graphics.text(this.font, statusText, this.canvasAvailX, this.statusLineY, statusColor, false);
 
         Component dragHint = Component.translatable("gui.tips_reborn.screen_positions.drag_hint");
         int statusW = this.font.width(statusText);
         int hintW = this.font.width(dragHint);
         if (statusW + hintW + 10 <= this.canvasAvailW) {
-            graphics.drawString(
+            graphics.text(
                     this.font,
                     dragHint,
                     this.canvasAvailX + this.canvasAvailW - hintW,
@@ -606,7 +609,7 @@ public final class ScreenPositionEditorScreen extends Screen {
     }
 
     private void renderWidgetBox(
-            GuiGraphics graphics,
+            GuiGraphicsExtractor graphics,
             WidgetBox box,
             boolean collidesPreferred,
             boolean hiddenByOverlap,
@@ -630,7 +633,7 @@ public final class ScreenPositionEditorScreen extends Screen {
         }
 
         graphics.fill(rx, ry, rx + rw, ry + rh, fill);
-        graphics.renderOutline(rx, ry, rw, rh, border);
+        graphics.outline(rx, ry, rw, rh, border);
 
         if (!box.panel() && box.label() != null && !box.label().isBlank() && rw >= 16 && rh >= 7) {
             float textScale = Math.min(1.0f, Math.max(0.45f, (rh - 2) / (float) this.font.lineHeight));
@@ -640,11 +643,11 @@ public final class ScreenPositionEditorScreen extends Screen {
                 int tw = this.font.width(clipped);
                 float drawX = rx + (rw - tw * textScale) / 2.0f;
                 float drawY = ry + (rh - this.font.lineHeight * textScale) / 2.0f;
-                graphics.pose().pushPose();
-                graphics.pose().translate(drawX, drawY, 0.0f);
-                graphics.pose().scale(textScale, textScale, 1.0f);
-                graphics.drawString(this.font, clipped, 0, 0, COLOR_WIDGET_LABEL, false);
-                graphics.pose().popPose();
+                graphics.pose().pushMatrix();
+                graphics.pose().translate(drawX, drawY);
+                graphics.pose().scale(textScale, textScale);
+                graphics.text(this.font, clipped, 0, 0, COLOR_WIDGET_LABEL, false);
+                graphics.pose().popMatrix();
             }
         }
     }
@@ -702,7 +705,7 @@ public final class ScreenPositionEditorScreen extends Screen {
         return this.cachedObstacleRects;
     }
 
-    private void renderAnchorDots(GuiGraphics graphics, TipAnchor activeAnchor, int mouseX, int mouseY) {
+    private void renderAnchorDots(GuiGraphicsExtractor graphics, TipAnchor activeAnchor, int mouseX, int mouseY) {
         for (TipAnchor anchor : TipAnchor.values()) {
             int dotX = getAnchorDotX(anchor);
             int dotY = getAnchorDotY(anchor);
@@ -712,7 +715,7 @@ public final class ScreenPositionEditorScreen extends Screen {
             int color = active ? COLOR_ACCENT : (hovered ? 0xFFDCE4F2 : 0x889AA8C4);
             graphics.fill(dotX - radius, dotY - radius, dotX + radius + 1, dotY + radius + 1, color);
             if (active) {
-                graphics.renderOutline(dotX - radius - 1, dotY - radius - 1, radius * 2 + 3, radius * 2 + 3, 0xCCFFFFFF);
+                graphics.outline(dotX - radius - 1, dotY - radius - 1, radius * 2 + 3, radius * 2 + 3, 0xCCFFFFFF);
             }
         }
     }
@@ -825,6 +828,18 @@ public final class ScreenPositionEditorScreen extends Screen {
         if (this.syncingControls) {
             return;
         }
+        if (!isSignedIntegerPrefix(raw)) {
+            if (this.offsetXBox != null) {
+                this.syncingControls = true;
+                try {
+                    this.offsetXBox.setValue(this.lastValidOffsetX);
+                } finally {
+                    this.syncingControls = false;
+                }
+            }
+            return;
+        }
+        this.lastValidOffsetX = raw == null ? "" : raw;
         Integer parsed = tryParseInt(raw);
         if (parsed == null) {
             return;
@@ -841,6 +856,18 @@ public final class ScreenPositionEditorScreen extends Screen {
         if (this.syncingControls) {
             return;
         }
+        if (!isSignedIntegerPrefix(raw)) {
+            if (this.offsetYBox != null) {
+                this.syncingControls = true;
+                try {
+                    this.offsetYBox.setValue(this.lastValidOffsetY);
+                } finally {
+                    this.syncingControls = false;
+                }
+            }
+            return;
+        }
+        this.lastValidOffsetY = raw == null ? "" : raw;
         Integer parsed = tryParseInt(raw);
         if (parsed == null) {
             return;
@@ -923,11 +950,15 @@ public final class ScreenPositionEditorScreen extends Screen {
                 this.anchorButton.setMessage(getAnchorLabel(effective.anchor()));
             }
             if (updateEditBoxes) {
+                String xStr = Integer.toString(effective.offsetX());
+                String yStr = Integer.toString(effective.offsetY());
+                this.lastValidOffsetX = xStr;
+                this.lastValidOffsetY = yStr;
                 if (this.offsetXBox != null) {
-                    this.offsetXBox.setValue(Integer.toString(effective.offsetX()));
+                    this.offsetXBox.setValue(xStr);
                 }
                 if (this.offsetYBox != null) {
-                    this.offsetYBox.setValue(Integer.toString(effective.offsetY()));
+                    this.offsetYBox.setValue(yStr);
                 }
             }
             if (this.useGlobalButton != null) {
@@ -1129,7 +1160,7 @@ public final class ScreenPositionEditorScreen extends Screen {
                 this.setSelected(first);
                 ScreenPositionEditorScreen.this.selectedKey = first.item.key();
             }
-            this.setScrollAmount(Math.min(this.getScrollAmount(), this.getMaxScroll()));
+            this.setScrollAmount(Math.min(this.scrollAmount(), this.maxScrollAmount()));
         }
 
         @Override
@@ -1138,7 +1169,7 @@ public final class ScreenPositionEditorScreen extends Screen {
         }
 
         @Override
-        protected int getScrollbarPosition() {
+        protected int scrollBarX() {
             return this.getX() + this.width - 6;
         }
     }
@@ -1151,18 +1182,18 @@ public final class ScreenPositionEditorScreen extends Screen {
         }
 
         @Override
-        public void render(
-                GuiGraphics graphics,
-                int index,
-                int top,
-                int left,
-                int width,
-                int height,
+        public void extractContent(
+                GuiGraphicsExtractor graphics,
                 int mouseX,
                 int mouseY,
                 boolean hovered,
                 float partialTick
         ) {
+            int left = this.getContentX();
+            int top = this.getContentY();
+            int width = this.getContentWidth();
+            int height = this.getContentHeight();
+
             ScreenPositionOverride override = ScreenPositionEditorScreen.this.getWorkingOverride(this.item.key());
             boolean hasOverride = override != null;
 
@@ -1183,14 +1214,14 @@ public final class ScreenPositionEditorScreen extends Screen {
                     badgeY + badgeH,
                     hasOverride ? COLOR_BADGE_OVERRIDE_BG : COLOR_BADGE_GLOBAL_BG
             );
-            graphics.renderOutline(
+            graphics.outline(
                     badgeX,
                     badgeY,
                     badgeW,
                     badgeH,
                     hasOverride ? COLOR_ACCENT : 0xFF454E61
             );
-            graphics.drawString(
+            graphics.text(
                     ScreenPositionEditorScreen.this.font,
                     badgeText,
                     badgeX + badgePadX,
@@ -1209,7 +1240,7 @@ public final class ScreenPositionEditorScreen extends Screen {
                     this.item.label().getString(),
                     nameMaxW
             );
-            graphics.drawString(
+            graphics.text(
                     ScreenPositionEditorScreen.this.font,
                     name,
                     left + 6,
@@ -1220,8 +1251,8 @@ public final class ScreenPositionEditorScreen extends Screen {
         }
 
         @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            if (button == 0) {
+        public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+            if (event.button() == 0) {
                 ScreenPositionEditorScreen.this.screenList.setSelected(this);
                 ScreenPositionEditorScreen.this.selectKey(this.item.key());
                 return true;

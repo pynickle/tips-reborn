@@ -1,7 +1,7 @@
 package com.euphony.tips_reborn.config.screen;
 
 import com.euphony.tips_reborn.client.screen.TipBrowserScreen;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -58,16 +58,16 @@ public final class MissingYaclScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         int centerX = this.width / 2;
         int titleY = Math.max(36, this.height / 2 - 58);
-        graphics.drawCenteredString(this.font, this.title, centerX, titleY, 0xFFFFFF);
+        graphics.centeredText(this.font, this.title, centerX, titleY, 0xFFFFFFFF);
 
         int lineY = titleY + 20;
         for (FormattedCharSequence line : this.bodyLines) {
-            graphics.drawCenteredString(this.font, line, centerX, lineY, 0xCCCCCC);
+            graphics.centeredText(this.font, line, centerX, lineY, 0xFFCCCCCC);
             lineY += this.font.lineHeight + 2;
         }
     }

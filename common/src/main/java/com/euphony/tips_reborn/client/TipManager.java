@@ -20,8 +20,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.level.GameType;
@@ -294,7 +294,7 @@ public final class TipManager {
                 }
             }
             if (dimensionKey != null) {
-                builder.dimensionId(dimensionKey.location().toString());
+                builder.dimensionId(dimensionKey.identifier().toString());
             }
             CachedDimensionTypeData dimData = resolveDimensionTypeData(dimensionTypeHolder);
             if (dimData != null) {
@@ -332,7 +332,7 @@ public final class TipManager {
             if (biomeCache.size() >= MAX_BIOME_CACHE_SIZE) {
                 biomeCache.clear();
             }
-            String id = holder.unwrapKey().map(k -> k.location().toString()).orElse(null);
+            String id = holder.unwrapKey().map(k -> k.identifier().toString()).orElse(null);
             List<String> tagList = holder.tags().map(tag -> tag.location().toString()).toList();
             Set<String> frozenTags = ConditionContext.freezeClean(tagList);
             cached = new CachedBiomeData(id, frozenTags);
@@ -356,7 +356,7 @@ public final class TipManager {
             if (dimensionTypeCache.size() >= MAX_DIM_TYPE_CACHE_SIZE) {
                 dimensionTypeCache.clear();
             }
-            String id = holder.unwrapKey().map(k -> k.location().toString()).orElse(null);
+            String id = holder.unwrapKey().map(k -> k.identifier().toString()).orElse(null);
             List<String> tagList = holder.tags().map(tag -> tag.location().toString()).toList();
             Set<String> frozenTags = ConditionContext.freezeClean(tagList);
             cached = new CachedDimensionTypeData(id, frozenTags);
@@ -389,16 +389,16 @@ public final class TipManager {
             ResourceManager resourceManager,
             Map<TipId, TipCategory> merged
     ) {
-        Map<ResourceLocation, Resource> resources = resourceManager.listResources(
+        Map<Identifier, Resource> resources = resourceManager.listResources(
                 CATEGORIES_RESOURCE_DIR,
                 location -> location.getPath().toLowerCase(Locale.ROOT).endsWith(".json")
         );
 
-        List<Map.Entry<ResourceLocation, Resource>> sorted = new ArrayList<>(resources.entrySet());
+        List<Map.Entry<Identifier, Resource>> sorted = new ArrayList<>(resources.entrySet());
         sorted.sort(Comparator.comparing(e -> e.getKey().toString()));
 
-        for (Map.Entry<ResourceLocation, Resource> entry : sorted) {
-            ResourceLocation location = entry.getKey();
+        for (Map.Entry<Identifier, Resource> entry : sorted) {
+            Identifier location = entry.getKey();
             Resource resource = entry.getValue();
             String rawPath = location.getPath();
             if (!rawPath.startsWith(CATEGORIES_RESOURCE_PREFIX)
@@ -491,16 +491,16 @@ public final class TipManager {
     }
 
     private void loadFromResourceManager(ResourceManager resourceManager, Map<TipId, TipDefinition> merged) {
-        Map<ResourceLocation, Resource> resources = resourceManager.listResources(
+        Map<Identifier, Resource> resources = resourceManager.listResources(
                 TipsReborn.MOD_ID,
                 location -> location.getPath().toLowerCase(Locale.ROOT).endsWith(".json")
         );
 
-        List<Map.Entry<ResourceLocation, Resource>> sorted = new ArrayList<>(resources.entrySet());
+        List<Map.Entry<Identifier, Resource>> sorted = new ArrayList<>(resources.entrySet());
         sorted.sort(Comparator.comparing(e -> e.getKey().toString()));
 
-        for (Map.Entry<ResourceLocation, Resource> entry : sorted) {
-            ResourceLocation location = entry.getKey();
+        for (Map.Entry<Identifier, Resource> entry : sorted) {
+            Identifier location = entry.getKey();
             Resource resource = entry.getValue();
             String rawPath = location.getPath();
             if (!rawPath.startsWith(RESOURCE_PREFIX) || rawPath.length() <= RESOURCE_PREFIX.length() + 5) {
