@@ -216,10 +216,14 @@ public final class TipComponentResolver {
         return out;
     }
 
-    private static JsonObject normalizeClickEventObject(JsonObject src) {
-        String action = (src.has("action") && src.get("action").isJsonPrimitive())
+    private static String readAction(JsonObject src) {
+        return (src.has("action") && src.get("action").isJsonPrimitive())
                 ? src.get("action").getAsString().toLowerCase(Locale.ROOT)
                 : "";
+    }
+
+    private static JsonObject normalizeClickEventObject(JsonObject src) {
+        String action = readAction(src);
         String targetValueKey = switch (action) {
             case "open_url" -> "url";
             case "open_file" -> "path";
@@ -253,9 +257,7 @@ public final class TipComponentResolver {
     }
 
     private static JsonObject normalizeHoverEventObject(JsonObject src) {
-        String action = (src.has("action") && src.get("action").isJsonPrimitive())
-                ? src.get("action").getAsString().toLowerCase(Locale.ROOT)
-                : "";
+        String action = readAction(src);
         boolean isShowText = "show_text".equals(action);
 
         JsonObject out = new JsonObject();

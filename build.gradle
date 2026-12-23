@@ -48,7 +48,7 @@ subprojects {
     publishing {
         publications {
             mavenJava(MavenPublication) {
-                artifactId = base.archivesName.get()
+                artifactId = "$rootProject.archives_name-$project.name"
                 from components.java
             }
         }

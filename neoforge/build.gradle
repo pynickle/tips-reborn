@@ -76,7 +76,6 @@ jar {
 }
 
 shadowJar {
-    exclude "architectury.common.json"
     configurations = [project.configurations.shadowBundle]
     archiveClassifier = ''
     from(rootProject.file("LICENSE"))

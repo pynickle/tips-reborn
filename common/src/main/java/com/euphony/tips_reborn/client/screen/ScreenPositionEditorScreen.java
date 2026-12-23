@@ -261,7 +261,7 @@ public final class ScreenPositionEditorScreen extends Screen {
         cursorX += xyLabelW;
         this.offsetXBox = new EditBox(this.font, cursorX, this.controlsRowY, numBoxW, CONTROLS_ROW_HEIGHT, Component.literal("X"));
         this.offsetXBox.setMaxLength(5);
-        this.offsetXBox.setResponder(this::onOffsetXEdited);
+        this.offsetXBox.setResponder(raw -> onOffsetEdited(raw, true));
         this.addRenderableWidget(this.offsetXBox);
         cursorX += numBoxW + gap;
 
@@ -269,7 +269,7 @@ public final class ScreenPositionEditorScreen extends Screen {
         cursorX += xyLabelW;
         this.offsetYBox = new EditBox(this.font, cursorX, this.controlsRowY, numBoxW, CONTROLS_ROW_HEIGHT, Component.literal("Y"));
         this.offsetYBox.setMaxLength(5);
-        this.offsetYBox.setResponder(this::onOffsetYEdited);
+        this.offsetYBox.setResponder(raw -> onOffsetEdited(raw, false));
         this.addRenderableWidget(this.offsetYBox);
         cursorX += numBoxW + gap;
 
@@ -824,58 +824,38 @@ public final class ScreenPositionEditorScreen extends Screen {
         syncControlsFromSelection(true);
     }
 
-    private void onOffsetXEdited(String raw) {
+    private void onOffsetEdited(String raw, boolean isX) {
         if (this.syncingControls) {
             return;
         }
+        EditBox box = isX ? this.offsetXBox : this.offsetYBox;
         if (!isSignedIntegerPrefix(raw)) {
-            if (this.offsetXBox != null) {
+            if (box != null) {
                 this.syncingControls = true;
                 try {
-                    this.offsetXBox.setValue(this.lastValidOffsetX);
+                    box.setValue(isX ? this.lastValidOffsetX : this.lastValidOffsetY);
                 } finally {
                     this.syncingControls = false;
                 }
             }
             return;
         }
-        this.lastValidOffsetX = raw == null ? "" : raw;
+        String normalized = raw == null ? "" : raw;
+        if (isX) {
+            this.lastValidOffsetX = normalized;
+        } else {
+            this.lastValidOffsetY = normalized;
+        }
         Integer parsed = tryParseInt(raw);
         if (parsed == null) {
             return;
         }
         ScreenPositionOverride current = getEffectivePosition(this.selectedKey);
+        int nextX = isX ? parsed : current.offsetX();
+        int nextY = isX ? current.offsetY() : parsed;
         putWorkingOverride(
                 this.selectedKey,
-                new ScreenPositionOverride(current.anchor(), parsed, current.offsetY())
-        );
-        syncControlsFromSelection(false);
-    }
-
-    private void onOffsetYEdited(String raw) {
-        if (this.syncingControls) {
-            return;
-        }
-        if (!isSignedIntegerPrefix(raw)) {
-            if (this.offsetYBox != null) {
-                this.syncingControls = true;
-                try {
-                    this.offsetYBox.setValue(this.lastValidOffsetY);
-                } finally {
-                    this.syncingControls = false;
-                }
-            }
-            return;
-        }
-        this.lastValidOffsetY = raw == null ? "" : raw;
-        Integer parsed = tryParseInt(raw);
-        if (parsed == null) {
-            return;
-        }
-        ScreenPositionOverride current = getEffectivePosition(this.selectedKey);
-        putWorkingOverride(
-                this.selectedKey,
-                new ScreenPositionOverride(current.anchor(), current.offsetX(), parsed)
+                new ScreenPositionOverride(current.anchor(), nextX, nextY)
         );
         syncControlsFromSelection(false);
     }

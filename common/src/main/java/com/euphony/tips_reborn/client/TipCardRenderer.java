@@ -200,33 +200,11 @@ public final class TipCardRenderer {
         ClickEvent event = clickedStyle.getClickEvent();
         return switch (event) {
             case ClickEvent.OpenUrl openUrl -> ScreenInvoker.tips_reborn$clickUrlAction(mc, screen, openUrl.uri());
-            case ClickEvent.OpenFile ignored -> {
+            case ClickEvent.OpenFile _, ClickEvent.SuggestCommand _, ClickEvent.CopyToClipboard _ -> {
                 ScreenInvoker.tips_reborn$defaultHandleClickEvent(event, mc, screen);
                 yield true;
             }
-            case ClickEvent.SuggestCommand ignored -> {
-                ScreenInvoker.tips_reborn$defaultHandleClickEvent(event, mc, screen);
-                yield true;
-            }
-            case ClickEvent.CopyToClipboard ignored -> {
-                ScreenInvoker.tips_reborn$defaultHandleClickEvent(event, mc, screen);
-                yield true;
-            }
-            case ClickEvent.RunCommand ignored -> {
-                if (mc.player == null) {
-                    yield false;
-                }
-                ScreenInvoker.tips_reborn$defaultHandleGameClickEvent(event, mc, screen);
-                yield true;
-            }
-            case ClickEvent.ShowDialog ignored -> {
-                if (mc.player == null) {
-                    yield false;
-                }
-                ScreenInvoker.tips_reborn$defaultHandleGameClickEvent(event, mc, screen);
-                yield true;
-            }
-            case ClickEvent.Custom ignored -> {
+            case ClickEvent.RunCommand _, ClickEvent.ShowDialog _, ClickEvent.Custom _ -> {
                 if (mc.player == null) {
                     yield false;
                 }
