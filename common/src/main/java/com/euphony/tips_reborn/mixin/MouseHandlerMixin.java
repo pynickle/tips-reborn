@@ -2,14 +2,13 @@ package com.euphony.tips_reborn.mixin;
 
 import com.euphony.tips_reborn.client.TipRenderer;
 import com.euphony.tips_reborn.client.keymapping.TipsKeyMappings;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.InputQuirks;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
-import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -36,7 +35,7 @@ public abstract class MouseHandlerMixin {
             int action,
             CallbackInfo ci
     ) {
-        if (action != GLFW.GLFW_PRESS) {
+        if (action != InputConstants.PRESS) {
             return;
         }
         Window window = this.minecraft.getWindow();
@@ -47,19 +46,13 @@ public abstract class MouseHandlerMixin {
         if (this.minecraft.gui.overlay() != null || screen == null) {
             return;
         }
-        boolean macCtrlLeftClick = InputQuirks.SIMULATE_RIGHT_CLICK_WITH_LONG_LEFT_CLICK
-                && rawButtonInfo.button() == 0
-                && (rawButtonInfo.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0;
-        MouseButtonInfo effectiveButtonInfo = macCtrlLeftClick
-                ? new MouseButtonInfo(1, rawButtonInfo.modifiers())
-                : rawButtonInfo;
 
         double mouseX = MouseHandler.getScaledXPos(window, this.xpos);
         double mouseY = MouseHandler.getScaledYPos(window, this.ypos);
-        MouseButtonEvent event = new MouseButtonEvent(mouseX, mouseY, effectiveButtonInfo);
+        MouseButtonEvent event = new MouseButtonEvent(mouseX, mouseY, rawButtonInfo);
 
-        if (effectiveButtonInfo.button() == 0
-                && TipRenderer.INSTANCE.mouseClicked(screen, mouseX, mouseY, 0)) {
+        if (rawButtonInfo.isLeftMouse()
+                && TipRenderer.INSTANCE.mouseClicked(screen, mouseX, mouseY, rawButtonInfo.button())) {
             ci.cancel();
             return;
         }

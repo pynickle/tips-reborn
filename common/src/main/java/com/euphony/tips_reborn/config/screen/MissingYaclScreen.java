@@ -58,8 +58,8 @@ public final class MissingYaclScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
 
         int centerX = this.width / 2;
         int titleY = Math.max(36, this.height / 2 - 58);

@@ -254,16 +254,19 @@ public final class TipBrowserScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics) {
+        super.extractBackground(graphics);
         // Draw right-pane panel and border during background pass so action buttons render cleanly on top
         renderRightPaneBackground(graphics);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         this.pendingTooltip = null;
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics);
+
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
 
         // Header title & count
         graphics.text(this.font, this.title, PADDING, 10, 0xFFFFFFFF, true);
@@ -300,7 +303,7 @@ public final class TipBrowserScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() == 0
+        if (event.isLeftMouse()
                 && this.previewLayout != null
                 && event.y() < this.previewClipBottom
                 && this.previewLayout.isPointInsideCard(event.x(), event.y())) {
@@ -982,13 +985,9 @@ public final class TipBrowserScreen extends Screen {
         }
 
         @Override
-        public void extractContent(
-                GuiGraphicsExtractor graphics,
-                int mouseX,
-                int mouseY,
-                boolean hovered,
-                float partialTick
-        ) {
+        public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
+            int mouseX = graphics.mouseX();
+            int mouseY = graphics.mouseY();
             int left = this.getContentX();
             int top = this.getContentY();
             int width = this.getContentWidth();
@@ -1044,7 +1043,7 @@ public final class TipBrowserScreen extends Screen {
 
         @Override
         public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-            if (event.button() == 0) {
+            if (event.isLeftMouse()) {
                 TipBrowserScreen.this.selectTip(this.tip);
                 return true;
             }

@@ -14,16 +14,13 @@ public abstract class ScreenMixin {
             method = "extractRenderStateWithTooltipAndSubtitles",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;extractDeferredElements(IIF)V"
+                    target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;extractDeferredElements()V"
             )
     )
     private void tips_reborn$onExtractRenderState(
             GuiGraphicsExtractor graphics,
-            int mouseX,
-            int mouseY,
-            float partialTick,
             CallbackInfo ci
     ) {
-        TipRenderer.INSTANCE.render(graphics, (Screen) (Object) this, mouseX, mouseY);
+        TipRenderer.INSTANCE.render(graphics, (Screen) (Object) this, graphics.mouseX(), graphics.mouseY());
     }
 }

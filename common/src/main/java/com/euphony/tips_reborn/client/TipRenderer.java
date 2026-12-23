@@ -13,6 +13,7 @@ import com.euphony.tips_reborn.service.TipLayoutCalculator;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.ControlAction;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.LayoutResult;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.Rect;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -253,7 +254,7 @@ public final class TipRenderer {
     }
 
     public boolean mouseClicked(Screen screen, double mouseX, double mouseY, int button) {
-        if (button != 0 || screen == null || screen != lastScreen || lastLayout == null || lastTip == null) {
+        if (button != InputConstants.MOUSE_BUTTON_LEFT || screen == null || screen != lastScreen || lastLayout == null || lastTip == null) {
             return false;
         }
 

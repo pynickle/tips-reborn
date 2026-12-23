@@ -428,7 +428,7 @@ public final class ScreenLayoutSnapshotCache {
             float backdropThresholdH
     ) {
         if (!(child instanceof AbstractWidget widget)
-                || !widget.visible
+                || !widget.isVisible()
                 || widget instanceof AbstractStringWidget
                 || widget instanceof PlainTextButton) {
             return null;

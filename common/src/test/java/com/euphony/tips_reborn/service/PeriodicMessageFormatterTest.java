@@ -151,7 +151,7 @@ class PeriodicMessageFormatterTest {
 
     private static void collectLeavesRec(Component component, Style parentStyle, List<Component> out) {
         Style effective = component.getStyle().applyTo(parentStyle);
-        String ownText = component.getContents().visit(java.util.Optional::of).orElse("");
+        String ownText = component.getContents().visitUnbounded(java.util.Optional::of).orElse("");
         if (!ownText.isEmpty()) {
             out.add(Component.literal(ownText).setStyle(effective));
         }

@@ -27,21 +27,21 @@ public final class TipsKeyMappings {
 
     public static final KeyMapping OPEN_BROWSER = new KeyMapping(
             "key.tips_reborn.open_browser",
-            InputConstants.Type.KEYSYM,
+            InputConstants.Type.KEYBOARD,
             InputConstants.UNKNOWN.getValue(),
             CATEGORY
     );
 
     public static final KeyMapping NEXT_TIP = new KeyMapping(
             "key.tips_reborn.next_tip",
-            InputConstants.Type.KEYSYM,
+            InputConstants.Type.KEYBOARD,
             InputConstants.UNKNOWN.getValue(),
             CATEGORY
     );
 
     public static final KeyMapping PREVIOUS_TIP = new KeyMapping(
             "key.tips_reborn.previous_tip",
-            InputConstants.Type.KEYSYM,
+            InputConstants.Type.KEYBOARD,
             InputConstants.UNKNOWN.getValue(),
             CATEGORY
     );
@@ -129,6 +129,6 @@ public final class TipsKeyMappings {
         if (focused instanceof EditBox editBox && editBox.canConsumeInput()) {
             return true;
         }
-        return focused instanceof MultiLineEditBox multiLine && multiLine.visible && multiLine.active;
+        return focused instanceof MultiLineEditBox multiLine && multiLine.isVisible() && multiLine.isActive();
     }
 }

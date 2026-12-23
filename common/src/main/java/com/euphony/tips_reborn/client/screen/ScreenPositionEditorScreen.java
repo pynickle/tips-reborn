@@ -307,20 +307,20 @@ public final class ScreenPositionEditorScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics) {
+        super.extractBackground(graphics);
         // Right pane backdrop drawn in background pass so interactive widgets render cleanly on top
         graphics.fill(this.rightPaneX, this.contentTop, this.rightPaneX + this.rightPaneWidth, this.contentBottom, COLOR_PANEL_BG);
         graphics.outline(this.rightPaneX, this.contentTop, this.rightPaneWidth, this.contentBottom - this.contentTop, COLOR_PANEL_BORDER);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
 
         graphics.centeredText(this.font, this.title, this.width / 2, 9, 0xFFFFFFFF);
 
-        renderRightPane(graphics, mouseX, mouseY);
+        renderRightPane(graphics, graphics.mouseX(), graphics.mouseY());
 
         // X: and Y: labels next to offset EditBoxes
         int labelY = this.controlsRowY + (CONTROLS_ROW_HEIGHT - this.font.lineHeight) / 2;
@@ -330,7 +330,7 @@ public final class ScreenPositionEditorScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() == 0 && isPointInsideMiniCard(event.x(), event.y())) {
+        if (event.isLeftMouse() && isPointInsideMiniCard(event.x(), event.y())) {
             this.setFocused(null);
             this.draggingCard = true;
             this.dragGrabOffsetX = event.x() - this.miniCardX;
@@ -338,7 +338,7 @@ public final class ScreenPositionEditorScreen extends Screen {
             return true;
         }
 
-        if (event.button() == 0 && isPointInsideCanvas(event.x(), event.y())) {
+        if (event.isLeftMouse() && isPointInsideCanvas(event.x(), event.y())) {
             TipAnchor snapped = hitTestAnchorDot(event.x(), event.y());
             if (snapped != null) {
                 this.setFocused(null);
@@ -352,7 +352,7 @@ public final class ScreenPositionEditorScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        if (this.draggingCard && event.button() == 0) {
+        if (this.draggingCard && event.isLeftMouse()) {
             updatePositionFromDrag(event.x(), event.y());
             return true;
         }
@@ -361,7 +361,7 @@ public final class ScreenPositionEditorScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (event.button() == 0 && this.draggingCard) {
+        if (event.isLeftMouse() && this.draggingCard) {
             this.draggingCard = false;
             return true;
         }
@@ -1162,13 +1162,7 @@ public final class ScreenPositionEditorScreen extends Screen {
         }
 
         @Override
-        public void extractContent(
-                GuiGraphicsExtractor graphics,
-                int mouseX,
-                int mouseY,
-                boolean hovered,
-                float partialTick
-        ) {
+        public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
             int left = this.getContentX();
             int top = this.getContentY();
             int width = this.getContentWidth();
@@ -1232,7 +1226,7 @@ public final class ScreenPositionEditorScreen extends Screen {
 
         @Override
         public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-            if (event.button() == 0) {
+            if (event.isLeftMouse()) {
                 ScreenPositionEditorScreen.this.screenList.setSelected(this);
                 ScreenPositionEditorScreen.this.selectKey(this.item.key());
                 return true;

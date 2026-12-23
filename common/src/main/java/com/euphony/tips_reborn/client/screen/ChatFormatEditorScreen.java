@@ -193,8 +193,8 @@ public final class ChatFormatEditorScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
 
         graphics.centeredText(this.font, this.title, this.width / 2, this.titleY, 0xFFFFFFFF);
 
@@ -321,8 +321,8 @@ public final class ChatFormatEditorScreen extends Screen {
         }
 
         @Override
-        protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-            super.extractContents(graphics, mouseX, mouseY, partialTick);
+        protected void extractContents(GuiGraphicsExtractor graphics) {
+            super.extractContents(graphics);
             if (this.width >= 8 && this.height >= 8) {
                 graphics.fill(
                         this.getX() + 2,

@@ -158,10 +158,10 @@ public final class TipComponentResolver {
     }
 
     /**
-     * Recursively clones text component JSON for Minecraft 26.1.2 without mutating the input.
+     * Recursively clones text component JSON for Minecraft 26.x without mutating the input.
      * Native snake_case {@code click_event} and {@code hover_event} objects are preserved directly,
      * while legacy camelCase {@code clickEvent}/{@code hoverEvent} payloads are normalized to
-     * 26.1.2's {@code ComponentSerialization.CODEC} schema.
+     * 26.x's {@code ComponentSerialization.CODEC} schema.
      */
     public static JsonElement normalizeComponentJson(JsonElement element) {
         if (element == null) {

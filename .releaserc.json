@@ -1,6 +1,6 @@
 {
   "branches": [
-    "mc-26.2"
+    "master"
   ],
   "plugins": [
     [
@@ -46,9 +46,9 @@
       "semantic-release-minecraft",
       {
         "verify_files_in_prepare": true,
-        "game_versions": ["26.2"],
+        "game_versions": ["26.4"],
         "mod_loaders": "${ loader }",
-        "display_name": "[${ name } 26.2] ${ nextRelease.version }",
+        "display_name": "[${ name } 26.4] ${ nextRelease.version }",
         "glob": "${ loader }/build/libs/tips_reborn-${ nextRelease.version }.jar",
         "dependencies": [
           {
