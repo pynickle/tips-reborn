@@ -1,3 +1,17 @@
+## [4.0.0](https://github.com/pynickle/tips-reborn/compare/v3.0.0...v4.0.0) (2026-12-23)
+
+### ⚠ BREAKING CHANGES
+
+* port to 26.4
+
+### ✨ Features
+
+* port to 26.4 ([11930c5](https://github.com/pynickle/tips-reborn/commit/11930c5f0fb028f22b318778abc2b91cf28ac3d5))
+
+### 🔧 Miscellaneous Changes
+
+* **neoforge:** align 26.4 minecraft versionRange with Fabric ([7e40a61](https://github.com/pynickle/tips-reborn/commit/7e40a6125b28f4cd6562fa2ef27b95e9ed117957))
+
 ## [3.0.0](https://github.com/pynickle/tips-reborn/compare/v2.0.0...v3.0.0) (2026-12-23)
 
 ### ⚠ BREAKING CHANGES
