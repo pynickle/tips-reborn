@@ -3,6 +3,7 @@ package com.euphony.tips_reborn.mixin;
 import com.euphony.tips_reborn.client.keymapping.TipsKeyMappings;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
+import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -25,7 +26,10 @@ public abstract class KeyboardHandlerMixin {
             int modifiers,
             CallbackInfo ci
     ) {
-        if (action != 1 || windowPointer != this.minecraft.getWindow().getWindow()) {
+        if (action != GLFW.GLFW_PRESS || windowPointer != this.minecraft.getWindow().getWindow()) {
+            return;
+        }
+        if (this.minecraft.getOverlay() != null) {
             return;
         }
         if (this.minecraft.screen != null

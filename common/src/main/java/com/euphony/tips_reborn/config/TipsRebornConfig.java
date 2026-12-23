@@ -12,17 +12,17 @@ import com.euphony.tips_reborn.model.TipId;
 import com.euphony.tips_reborn.model.TipSourceType;
 import com.euphony.tips_reborn.platform.Platform;
 import com.euphony.tips_reborn.service.DisplayConditionEvaluator;
+import com.euphony.tips_reborn.util.AtomicFileWriter;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -30,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class TipsRebornConfig {
     public static final int DEFAULT_CYCLE_TIME_MS = 7000;
@@ -78,6 +79,7 @@ public class TipsRebornConfig {
             .create();
 
     private static volatile TipsRebornConfig instance;
+    private static final AtomicLong VERSION = new AtomicLong(1L);
 
     public boolean enabled = true;
     public boolean hideBuiltInTips = false;
@@ -156,6 +158,14 @@ public class TipsRebornConfig {
         return PlatformPaths.LOCAL_CATEGORIES_DIR;
     }
 
+    public static long getVersion() {
+        return VERSION.get();
+    }
+
+    public static void bumpVersion() {
+        VERSION.incrementAndGet();
+    }
+
     public static TipsRebornConfig get() {
         TipsRebornConfig current = instance;
         if (current == null) {
@@ -168,6 +178,7 @@ public class TipsRebornConfig {
         Objects.requireNonNull(config, "config");
         config.normalize();
         instance = config;
+        VERSION.incrementAndGet();
     }
 
     public static TipsRebornConfig load() {
@@ -177,11 +188,13 @@ public class TipsRebornConfig {
             loaded.saveTo(path);
         }
         instance = loaded;
+        VERSION.incrementAndGet();
         return loaded;
     }
 
     public static void save() {
         get().saveTo(getConfigPath());
+        VERSION.incrementAndGet();
     }
 
     public static TipsRebornConfig fromJson(String json) {
@@ -222,17 +235,7 @@ public class TipsRebornConfig {
         Objects.requireNonNull(path, "path");
         normalize();
         try {
-            Path parent = path.getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
-            Files.writeString(tmp, GSON.toJson(this), StandardCharsets.UTF_8);
-            try {
-                Files.move(tmp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING);
-            }
+            AtomicFileWriter.writeStringAtomically(path, GSON.toJson(this));
         } catch (IOException e) {
             TipsReborn.LOGGER.error("Failed to save Tips Reborn config to {}", path, e);
         }
@@ -307,6 +310,9 @@ public class TipsRebornConfig {
         if (periodicChatFormat == null || periodicChatFormat.isBlank()) {
             periodicChatFormat = DEFAULT_PERIODIC_CHAT_FORMAT;
         }
+        if (this == instance) {
+            VERSION.incrementAndGet();
+        }
         return this;
     }
 
@@ -329,11 +335,17 @@ public class TipsRebornConfig {
     }
 
     public boolean isTipMuted(TipId tipId) {
-        return tipId != null && mutedTips != null && mutedTips.contains(tipId.toString());
+        if (tipId == null || mutedTips == null || mutedTips.isEmpty()) {
+            return false;
+        }
+        return mutedTips.contains(tipId.toString());
     }
 
     public boolean isSourceMuted(String sourceKey) {
-        return sourceKey != null && mutedSources != null && mutedSources.contains(sourceKey);
+        if (sourceKey == null || mutedSources == null || mutedSources.isEmpty()) {
+            return false;
+        }
+        return mutedSources.contains(sourceKey);
     }
 
     /**
@@ -347,12 +359,18 @@ public class TipsRebornConfig {
             mutedTips = new LinkedHashSet<>();
         }
         String key = tipId.toString();
+        boolean nowMuted;
         if (mutedTips.contains(key)) {
             mutedTips.remove(key);
-            return false;
+            nowMuted = false;
+        } else {
+            mutedTips.add(key);
+            nowMuted = true;
         }
-        mutedTips.add(key);
-        return true;
+        if (this == instance) {
+            VERSION.incrementAndGet();
+        }
+        return nowMuted;
     }
 
     /**
@@ -368,12 +386,18 @@ public class TipsRebornConfig {
             mutedSources = new LinkedHashSet<>();
         }
         String normalized = sourceKey.trim();
+        boolean nowMuted;
         if (mutedSources.contains(normalized)) {
             mutedSources.remove(normalized);
-            return false;
+            nowMuted = false;
+        } else {
+            mutedSources.add(normalized);
+            nowMuted = true;
         }
-        mutedSources.add(normalized);
-        return true;
+        if (this == instance) {
+            VERSION.incrementAndGet();
+        }
+        return nowMuted;
     }
 
     public ScreenPositionOverride resolveEffectivePosition(
@@ -392,7 +416,7 @@ public class TipsRebornConfig {
             }
             ScreenPositionOverride match = findOverrideIgnoreCase(semanticId);
             if (match != null) {
-                return match.normalized();
+                return match;
             }
         }
 
@@ -403,7 +427,7 @@ public class TipsRebornConfig {
             }
             ScreenPositionOverride match = findOverrideIgnoreCase(className);
             if (match != null) {
-                return match.normalized();
+                return match;
             }
         }
 
@@ -416,7 +440,7 @@ public class TipsRebornConfig {
                     continue;
                 }
                 if (evaluator.matchesScreenRule(key, target)) {
-                    return value.normalized();
+                    return value;
                 }
             }
         }
@@ -428,7 +452,7 @@ public class TipsRebornConfig {
             }
             ScreenPositionOverride match = findOverrideIgnoreCase(semanticId);
             if (match != null) {
-                return match.normalized();
+                return match;
             }
         }
         if (target.isDefaultScreen()) {
@@ -436,7 +460,7 @@ public class TipsRebornConfig {
                     DisplayConditionEvaluator.DEFAULT_SCREENS_TOKEN
             );
             if (defaultGroupMatch != null) {
-                return defaultGroupMatch.normalized();
+                return defaultGroupMatch;
             }
         }
 
@@ -484,16 +508,38 @@ public class TipsRebornConfig {
         return result;
     }
 
+    public static String canonicalizeScreenPositionKey(String rawKey) {
+        if (rawKey == null) {
+            return "";
+        }
+        String trimmed = rawKey.trim();
+        if (!trimmed.startsWith("~") && trimmed.indexOf(':') >= 0) {
+            return trimmed.toLowerCase(Locale.ROOT);
+        }
+        return trimmed;
+    }
+
     private static Map<String, ScreenPositionOverride> cleanScreenPositions(
             Map<String, ScreenPositionOverride> input
     ) {
         Map<String, ScreenPositionOverride> result = new LinkedHashMap<>();
         if (input != null) {
+            Map<String, String> lowerToKey = new HashMap<>();
             for (Map.Entry<String, ScreenPositionOverride> entry : input.entrySet()) {
                 String key = entry.getKey();
                 ScreenPositionOverride value = entry.getValue();
-                if (key != null && !key.isBlank() && value != null) {
-                    result.put(key.trim(), value.normalized());
+                if (key == null || key.isBlank() || value == null) {
+                    continue;
+                }
+                String canonical = canonicalizeScreenPositionKey(key);
+                String lower = canonical.toLowerCase(Locale.ROOT);
+                String existingKey = lowerToKey.get(lower);
+                ScreenPositionOverride normalizedValue = value.normalized();
+                if (existingKey != null) {
+                    result.put(existingKey, normalizedValue);
+                } else {
+                    lowerToKey.put(lower, canonical);
+                    result.put(canonical, normalizedValue);
                 }
             }
         }

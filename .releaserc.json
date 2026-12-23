@@ -45,6 +45,7 @@
     [
       "semantic-release-minecraft",
       {
+        "verify_files_in_prepare": true,
         "game_versions": ["1.21.1"],
         "mod_loaders": "${ loader }",
         "display_name": "[${ name } 1.21.1] ${ nextRelease.version }",

@@ -7,6 +7,7 @@ import net.minecraft.advancements.AdvancementProgress;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Maintains an immutable snapshot of completed client advancement IDs,
@@ -15,8 +16,13 @@ import java.util.Set;
  */
 public final class AdvancementCache {
     private static volatile Set<String> completed = Set.of();
+    private static final AtomicLong VERSION = new AtomicLong(1L);
 
     private AdvancementCache() {
+    }
+
+    public static long getVersion() {
+        return VERSION.get();
     }
 
     public static Set<String> getCompleted() {
@@ -26,6 +32,7 @@ public final class AdvancementCache {
     public static void rebuildFrom(Map<AdvancementHolder, AdvancementProgress> progressMap) {
         if (progressMap == null || progressMap.isEmpty()) {
             completed = Set.of();
+            VERSION.incrementAndGet();
             return;
         }
         Set<String> next = new LinkedHashSet<>();
@@ -37,9 +44,11 @@ public final class AdvancementCache {
             }
         }
         completed = ConditionContext.freezeClean(next);
+        VERSION.incrementAndGet();
     }
 
     public static void clear() {
         completed = Set.of();
+        VERSION.incrementAndGet();
     }
 }

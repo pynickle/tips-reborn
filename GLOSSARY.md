@@ -47,5 +47,5 @@ One of the nine screen anchor points (corners, edge centers, or screen center) c
 _Avoid_: Alignment, corner, placement
 
 **Tip Browser**:
-An in-game screen for searching, filtering, previewing, inspecting **Display Condition** status, and muting loaded **Tips**, **Tip Categories**, or **Tip Sources**.
+An in-game screen for searching, filtering, previewing, inspecting **Display Condition** status, and muting loaded **Tips** or **Tip Sources**.
 _Avoid_: Tip list, tip viewer, catalog

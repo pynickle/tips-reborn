@@ -372,6 +372,79 @@ class TipLayoutCalculatorTest {
         assertEquals(TipsRebornConfig.MAX_OFFSET, largePositiveOffset.offsetY());
     }
 
+    @Test
+    void narrowScreenWithLargeTextScaleNeverOverflowsCardOrControls() {
+        int sw = 320;
+        int sh = 240;
+        float maxWidthPct = 0.15f;
+        float cardScale = 1.0f;
+        float textScale = 1.5f;
+
+        int localMaxCardWidth = TipLayoutCalculator.computeLocalMaxCardWidth(sw, maxWidthPct, cardScale);
+        int localInnerWidth = localMaxCardWidth - TipLayoutCalculator.CARD_PADDING_X * 2;
+        int maxTextWidth = TipLayoutCalculator.computeMaxTextWidth(sw, maxWidthPct, cardScale, textScale);
+        int maxTitleWithPlayback = TipLayoutCalculator.computeMaxTitleWidth(
+                sw, maxWidthPct, cardScale, textScale, true, false
+        );
+
+        assertTrue(
+                Math.ceil(maxTextWidth * textScale) <= localInnerWidth,
+                "Scaled wrapped body width (" + Math.ceil(maxTextWidth * textScale) + ") must fit in " + localInnerWidth
+        );
+
+        LayoutResult layout = TipLayoutCalculator.calculate(
+                sw, sh, TipAnchor.BOTTOM_LEFT, 10, 10, maxWidthPct,
+                cardScale, textScale,
+                maxTitleWithPlayback, 9,
+                maxTextWidth, 27,
+                true, true, false
+        );
+
+        assertTrue(layout.localCardWidth() <= localMaxCardWidth);
+        int scaledTitleRight = layout.localTitleX() + (int) Math.ceil(maxTitleWithPlayback * textScale);
+        int leftmostControlX = layout.localControlRects().get(ControlAction.PREV).x();
+        assertTrue(
+                scaledTitleRight <= leftmostControlX,
+                "Scaled title right (" + scaledTitleRight + ") must not overlap leftmost control (" + leftmostControlX + ")"
+        );
+        verifyControlsFitAndHitTest(layout);
+    }
+
+    @Test
+    void sleepingScreenFitsAtBottomLeftWhenBorderlessChatBoxIsEmptyAndAvoidsTypedChat() {
+        int sw = 480;
+        int sh = 270;
+        Rect leaveBedButton = new Rect(140, 210, 200, 20);
+        Rect chatEditBox = new Rect(4, sh - 12, sw - 4, 12);
+
+        // Empty borderless full-width chat EditBox is filtered out -> only Leave Bed button remains
+        boolean skippedWhenEmpty = ScreenSnapshotStore.isEmptyBorderlessFullWidthEditBox(
+                false, "", chatEditBox.width(), chatEditBox.height(), sw
+        );
+        assertTrue(skippedWhenEmpty);
+        List<Rect> obstaclesWhenEmpty = skippedWhenEmpty ? List.of(leaveBedButton) : List.of(leaveBedButton, chatEditBox);
+
+        Optional<LayoutResult> visibleWhileSleeping = TipLayoutCalculator.calculateAvoidingObstacles(
+                sw, sh, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
+                1.0f, 1.0f, 60, 9, 152, 27, true, true, false,
+                0.65f, obstaclesWhenEmpty
+        );
+        assertTrue(visibleWhileSleeping.isPresent(), "Tip should remain visible at BOTTOM_LEFT on InBedChatScreen");
+        assertFalse(visibleWhileSleeping.get().cardRect().intersects(leaveBedButton));
+
+        // Once the player starts typing in bed chat, the EditBox is NOT skipped and blocks the bottom strip
+        boolean skippedWhenTyping = ScreenSnapshotStore.isEmptyBorderlessFullWidthEditBox(
+                false, "good night", chatEditBox.width(), chatEditBox.height(), sw
+        );
+        assertFalse(skippedWhenTyping);
+        Optional<LayoutResult> hiddenWhileTyping = TipLayoutCalculator.calculateAvoidingObstacles(
+                sw, sh, TipAnchor.BOTTOM_LEFT, 10, 10, 0.35f,
+                1.0f, 1.0f, 60, 9, 152, 27, true, true, false,
+                0.65f, List.of(leaveBedButton, chatEditBox)
+        );
+        assertTrue(hiddenWhileTyping.isEmpty(), "Typed chat text at bottom should be avoided cleanly");
+    }
+
     private static void verifyControlsFitAndHitTest(TipLayoutCalculator.LayoutResult layout) {
         TipLayoutCalculator.Rect card = layout.cardRect();
         assertTrue(layout.isPointInsideCard(card.x() + 5, card.y() + 5));

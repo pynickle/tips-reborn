@@ -291,5 +291,8 @@ class DisplayConditionEvaluatorTest {
 
         assertSame(frozenMods, ctx.loadedModIds());
         assertSame(frozenAdv, ctx.completedAdvancements());
+        assertTrue(ConditionContext.containsIgnoreCase(frozenMods, "TIPS_REBORN"));
+        assertTrue(ConditionContext.containsIgnoreCase(frozenMods, "JEI"));
+        assertFalse(ConditionContext.containsIgnoreCase(frozenMods, "create"));
     }
 }

@@ -9,7 +9,7 @@ Authoritative specification settled during design review. See [GLOSSARY.md](../G
 - **Root Package / Maven Group**: `com.euphony.tips_reborn`
 - **Author**: `ENC_Euphony`
 - **License**: GNU Affero General Public License v3.0 (`AGPL-3.0-or-later`), bundled into jars as `LICENSE`.
-- **Architecture**: Client-only Architectury Loom multi-loader (`common`, `fabric`, `neoforge`; no Forge) using `ServiceLoader` SPI, zero required runtime dependencies (no Bookshelf, Prickle, or Architectury API runtime).
+- **Architecture**: Client-only Architectury Loom multi-loader (`common`, `fabric`, `neoforge`; no Forge) using `ServiceLoader` SPI, zero required third-party runtime dependencies (only standard Fabric API on Fabric; no Bookshelf, Prickle, or Architectury API runtime).
 - **Branches & Major Version Series**:
   - `mc-1.21.1` → MC `1.21.1` → `1.x.x` (Java 21, Gradle `8.14.8`, `dev.architectury.loom` + Parchment)
   - `mc-26.1.2` → MC `26.1`–`26.1.2` → `2.x.x` (Java 25, Gradle `9.9.3`, `dev.architectury.loom-no-remap`)
@@ -85,7 +85,7 @@ Built-in tips default to general availability (not locked behind advancement/dim
 
 ## 6. Configuration, Tip Browser & Java API
 
-- **Config Persistence**: Atomic Gson write (`config/tips_reborn/config.json`) with `normalize()` clamping and defaults, including one-click `hideBuiltInTips` and `mutedSources` / `mutedTips`.
+- **Config & Snapshot Persistence**: Atomic Gson write (`config/tips_reborn/config.json`) with `normalize()` clamping and defaults, including one-click `hideBuiltInTips` and `mutedSources` / `mutedTips`. Live-captured screen widget layouts are persisted asynchronously and atomically to `config/tips_reborn/screen_snapshots.json` (bounded to recent/pinned screens) to power the Per-Screen Positions editor without blocking rendering.
 - **Optional YACL Config UI**: Accessible via Mod Menu (Fabric) and `IConfigScreenFactory` (NeoForge), with buttons to open the Tip Browser, the interactive draggable **Per-Screen Positions** editor (`ScreenPositionEditorScreen`, backed by the generic 3-tier `ScreenLayoutSnapshotCache`), and the full-width native `ChatFormatEditorScreen` (with placeholder/color quick-insert buttons and live formatted chat preview); graceful fallback screen when YACL is absent (offering direct button to open native Tip Browser + link to YACL).
 - **Native Tip Browser Screen**: Works without YACL. Provides search box, clean hierarchical Source (`Built-in`, `Local`, `Local / <subfolder>`, `Pack / <namespace>`) & Category filters, live styled tip preview, crisp pixel-drawn status icons with hover tooltips, color-coded metadata rows (with wrapped long IDs), and one-click mute/unmute for individual tips or sources (persisting immediately to config).
 - **Lightweight Java API (`com.euphony.tips_reborn.api`)**:

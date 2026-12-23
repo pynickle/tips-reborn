@@ -15,20 +15,30 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 public final class TipsRebornAPI {
     private static final Set<Class<? extends Screen>> REGISTERED_DEFAULT_SCREENS = new CopyOnWriteArraySet<>();
     private static final Map<String, CustomConditionEvaluator> CUSTOM_CONDITIONS = new ConcurrentHashMap<>();
+    private static final Map<String, CustomConditionEvaluator> UNMODIFIABLE_CUSTOM_CONDITIONS =
+            Collections.unmodifiableMap(CUSTOM_CONDITIONS);
     private static final List<Consumer<List<TipDefinition>>> RELOAD_LISTENERS = new CopyOnWriteArrayList<>();
+    private static final AtomicLong VERSION = new AtomicLong(1L);
     private static volatile List<TipDefinition> loadedTips = List.of();
 
     private TipsRebornAPI() {
     }
 
+    public static long getVersion() {
+        return VERSION.get();
+    }
+
     public static void registerDefaultScreen(Class<? extends Screen> screenClass) {
         Objects.requireNonNull(screenClass, "screenClass");
-        REGISTERED_DEFAULT_SCREENS.add(screenClass);
+        if (REGISTERED_DEFAULT_SCREENS.add(screenClass)) {
+            VERSION.incrementAndGet();
+        }
     }
 
     public static boolean isRegisteredDefaultScreen(Class<?> screenClass) {
@@ -54,15 +64,17 @@ public final class TipsRebornAPI {
             throw new IllegalArgumentException("Condition key must not be blank");
         }
         CUSTOM_CONDITIONS.put(key.trim(), evaluator);
+        VERSION.incrementAndGet();
     }
 
     public static Map<String, CustomConditionEvaluator> getCustomConditions() {
-        return Collections.unmodifiableMap(CUSTOM_CONDITIONS);
+        return UNMODIFIABLE_CUSTOM_CONDITIONS;
     }
 
     public static void registerCategory(TipCategory category) {
         Objects.requireNonNull(category, "category");
         TipCategoryRegistry.INSTANCE.registerApiCategory(category);
+        VERSION.incrementAndGet();
     }
 
     public static Map<TipId, TipCategory> getRegisteredCategories() {

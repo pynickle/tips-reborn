@@ -2,8 +2,11 @@ package com.euphony.tips_reborn.model;
 
 import java.util.AbstractSet;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Set;
 
 public record ConditionContext(
@@ -36,8 +39,9 @@ public record ConditionContext(
     }
 
     /**
-     * Produces an immutable, trimmed, non-blank {@link Set} that {@link ConditionContext}
-     * can adopt in O(1) without allocating or copying on subsequent frames.
+     * Produces an immutable, trimmed, non-blank {@link Set} with O(1) case-insensitive
+     * lookup that {@link ConditionContext} and {@link ScreenTarget} can adopt in O(1)
+     * without allocating or copying on subsequent frames.
      */
     public static Set<String> freezeClean(Collection<String> values) {
         if (values == null || values.isEmpty()) {
@@ -47,12 +51,36 @@ public record ConditionContext(
             return clean;
         }
         Set<String> cleaned = new LinkedHashSet<>();
+        Set<String> lower = new HashSet<>();
         for (String value : values) {
             if (value != null && !value.isBlank()) {
-                cleaned.add(value.trim());
+                String trimmed = value.trim();
+                cleaned.add(trimmed);
+                lower.add(trimmed.toLowerCase(Locale.ROOT));
             }
         }
-        return cleaned.isEmpty() ? Set.of() : new CleanSet(Set.copyOf(cleaned));
+        return cleaned.isEmpty()
+                ? Set.of()
+                : new CleanSet(Collections.unmodifiableSet(cleaned), Set.copyOf(lower));
+    }
+
+    /**
+     * O(1) case-insensitive membership check for {@link #freezeClean} sets, with safe
+     * linear fallback for arbitrary {@link Set} implementations.
+     */
+    public static boolean containsIgnoreCase(Set<String> set, String needle) {
+        if (set == null || set.isEmpty() || needle == null || needle.isEmpty()) {
+            return false;
+        }
+        if (set instanceof CleanSet clean) {
+            return clean.containsLower(needle.toLowerCase(Locale.ROOT));
+        }
+        for (String element : set) {
+            if (element != null && element.equalsIgnoreCase(needle)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String normalizeNullable(String value) {
@@ -74,9 +102,15 @@ public record ConditionContext(
 
     private static final class CleanSet extends AbstractSet<String> {
         private final Set<String> delegate;
+        private final Set<String> lowercase;
 
-        private CleanSet(Set<String> delegate) {
+        private CleanSet(Set<String> delegate, Set<String> lowercase) {
             this.delegate = delegate;
+            this.lowercase = lowercase;
+        }
+
+        boolean containsLower(String lowerNeedle) {
+            return lowercase.contains(lowerNeedle);
         }
 
         @Override

@@ -25,6 +25,8 @@ public final class TipsRebornClient {
 
     public static void onDisconnect() {
         AdvancementCache.clear();
+        TipManager.INSTANCE.onDisconnect();
+        ScreenLayoutSnapshotCache.INSTANCE.onWorldStateChanged();
         PeriodicTipService.INSTANCE.reset();
     }
 }

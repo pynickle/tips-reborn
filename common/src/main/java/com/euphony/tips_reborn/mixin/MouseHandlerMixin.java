@@ -4,7 +4,7 @@ import com.euphony.tips_reborn.client.TipRenderer;
 import com.euphony.tips_reborn.client.keymapping.TipsKeyMappings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
-import net.minecraft.client.gui.screens.Screen;
+import org.lwjgl.glfw.GLFW;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -32,7 +32,7 @@ public abstract class MouseHandlerMixin {
             int modifiers,
             CallbackInfo ci
     ) {
-        if (action != 1) {
+        if (action != GLFW.GLFW_PRESS) {
             return;
         }
         if (windowPointer != this.minecraft.getWindow().getWindow()) {
@@ -43,7 +43,7 @@ public abstract class MouseHandlerMixin {
         }
         boolean macCtrlLeftClick = Minecraft.ON_OSX
                 && button == 0
-                && ((modifiers & 2) == 2 || Screen.hasControlDown());
+                && (modifiers & GLFW.GLFW_MOD_CONTROL) != 0;
         int effectiveButton = macCtrlLeftClick ? 1 : button;
 
         if (effectiveButton == 0) {

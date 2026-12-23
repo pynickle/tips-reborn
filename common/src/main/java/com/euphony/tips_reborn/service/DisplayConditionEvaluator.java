@@ -121,17 +121,8 @@ public final class DisplayConditionEvaluator {
             }
             return false;
         }
-        for (String semantic : target.semanticIds()) {
-            if (semantic.equalsIgnoreCase(trimmed)) {
-                return true;
-            }
-        }
-        for (String className : target.classHierarchyNames()) {
-            if (className.equalsIgnoreCase(trimmed)) {
-                return true;
-            }
-        }
-        return false;
+        return ConditionContext.containsIgnoreCase(target.semanticIds(), trimmed)
+                || ConditionContext.containsIgnoreCase(target.classHierarchyNames(), trimmed);
     }
 
     private boolean evaluateScreens(RuleGroup screens, ScreenTarget target) {
@@ -204,12 +195,7 @@ public final class DisplayConditionEvaluator {
             }
             return false;
         }
-        for (String value : values) {
-            if (value.equalsIgnoreCase(trimmed)) {
-                return true;
-            }
-        }
-        return false;
+        return ConditionContext.containsIgnoreCase(values, trimmed);
     }
 
     private boolean matchesDimension(String rule, ConditionContext ctx) {
@@ -236,15 +222,7 @@ public final class DisplayConditionEvaluator {
     }
 
     private static boolean matchesTag(String tag, Set<String> tags) {
-        if (tags == null || tags.isEmpty() || tag == null || tag.isEmpty()) {
-            return false;
-        }
-        for (String presentTag : tags) {
-            if (presentTag.equalsIgnoreCase(tag)) {
-                return true;
-            }
-        }
-        return false;
+        return ConditionContext.containsIgnoreCase(tags, tag);
     }
 
     private boolean matchesResourceSet(String rule, Set<String> resourceIds) {
@@ -264,6 +242,9 @@ public final class DisplayConditionEvaluator {
                 }
             }
             return false;
+        }
+        if (trimmed.indexOf(':') >= 0) {
+            return ConditionContext.containsIgnoreCase(resourceIds, trimmed);
         }
         for (String id : resourceIds) {
             if (matchesResourceId(trimmed, id)) {

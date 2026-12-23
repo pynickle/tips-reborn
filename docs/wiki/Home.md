@@ -1,6 +1,6 @@
 # Tips Reborn Wiki
 
-Welcome to the **Tips Reborn** guide! Tips Reborn is a client-side Minecraft mod for **Fabric** and **NeoForge** with zero required dependencies.
+Welcome to the **Tips Reborn** guide! Tips Reborn is a client-side Minecraft mod for **Fabric** and **NeoForge** with zero required third-party library mods (only standard Fabric API on Fabric).
 
 ---
 

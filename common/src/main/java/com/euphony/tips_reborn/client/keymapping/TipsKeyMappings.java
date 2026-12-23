@@ -6,6 +6,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.MultiLineEditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractSignEditScreen;
 import net.minecraft.client.gui.screens.inventory.BookEditScreen;
@@ -119,6 +121,10 @@ public final class TipsKeyMappings {
                 || screen instanceof BookEditScreen) {
             return true;
         }
-        return screen.getFocused() instanceof EditBox editBox && editBox.canConsumeInput();
+        GuiEventListener focused = screen.getFocused();
+        if (focused instanceof EditBox editBox && editBox.canConsumeInput()) {
+            return true;
+        }
+        return focused instanceof MultiLineEditBox multiLine && multiLine.visible && multiLine.active;
     }
 }

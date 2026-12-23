@@ -5,6 +5,7 @@ import com.euphony.tips_reborn.api.CustomConditionEvaluator;
 import com.euphony.tips_reborn.api.TipsRebornAPI;
 import com.euphony.tips_reborn.config.TipsRebornConfig;
 import com.euphony.tips_reborn.model.ConditionContext;
+import com.euphony.tips_reborn.model.ScreenPositionOverride;
 import com.euphony.tips_reborn.model.ScreenTarget;
 import com.euphony.tips_reborn.model.TipCategory;
 import com.euphony.tips_reborn.model.TipDefinition;
@@ -17,28 +18,35 @@ import com.euphony.tips_reborn.service.TipCategoryRegistry;
 import com.euphony.tips_reborn.service.TipParser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.dimension.DimensionType;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -51,9 +59,51 @@ public final class TipManager {
     private static final String RESOURCE_PREFIX = "tips_reborn/";
     private static final String CATEGORIES_RESOURCE_DIR = "tips_reborn_categories";
     private static final String CATEGORIES_RESOURCE_PREFIX = CATEGORIES_RESOURCE_DIR + "/";
+    private static final int MAX_BIOME_CACHE_SIZE = 256;
+    private static final int MAX_DIM_TYPE_CACHE_SIZE = 64;
+
+    private record CachedBiomeData(String biomeId, Set<String> biomeTags) {
+    }
+
+    private record CachedDimensionTypeData(String dimensionTypeId, Set<String> dimensionTags) {
+    }
+
+    public record FrameEvaluation(
+            ConditionContext context,
+            boolean blacklisted,
+            List<TipDefinition> eligible,
+            ScreenPositionOverride effectivePosition
+    ) {
+    }
 
     private final DisplayConditionEvaluator evaluator = new DisplayConditionEvaluator();
+    private final AtomicLong reloadVersion = new AtomicLong(1L);
     private volatile List<TipDefinition> allTips = List.of();
+    private volatile boolean hasAnyCustomConditions = false;
+
+    // Client-thread runtime caches cleared on reload & disconnect
+    private final IdentityHashMap<Holder<Biome>, CachedBiomeData> biomeCache = new IdentityHashMap<>();
+    private final IdentityHashMap<Holder<DimensionType>, CachedDimensionTypeData> dimensionTypeCache = new IdentityHashMap<>();
+    private WeakReference<Level> lastBiomeLevel = new WeakReference<>(null);
+    private int lastBiomeQuarterX = Integer.MIN_VALUE;
+    private int lastBiomeQuarterY = Integer.MIN_VALUE;
+    private int lastBiomeQuarterZ = Integer.MIN_VALUE;
+    private CachedBiomeData lastBiomeData;
+
+    // Per-frame evaluation cache (avoids rebuilding context/eligible/position every steady frame)
+    private WeakReference<Screen> cachedFrameScreen = new WeakReference<>(null);
+    private int cachedFrameScreenW = -1;
+    private int cachedFrameScreenH = -1;
+    private boolean cachedFrameInWorld;
+    private GameType cachedFrameGameMode;
+    private String cachedFrameBiomeId;
+    private ResourceKey<Level> cachedFrameDimensionKey;
+    private Holder<DimensionType> cachedFrameDimensionTypeHolder;
+    private long cachedFrameAdvancementVersion = -1L;
+    private long cachedFrameConfigVersion = -1L;
+    private long cachedFrameReloadVersion = -1L;
+    private long cachedFrameApiVersion = -1L;
+    private FrameEvaluation cachedFrameEvaluation;
 
     private TipManager() {
     }
@@ -64,6 +114,26 @@ public final class TipManager {
 
     public List<TipDefinition> getAllTips() {
         return allTips;
+    }
+
+    public long getReloadVersion() {
+        return reloadVersion.get();
+    }
+
+    public void onDisconnect() {
+        clearRuntimeCaches();
+    }
+
+    public void clearRuntimeCaches() {
+        biomeCache.clear();
+        dimensionTypeCache.clear();
+        lastBiomeLevel = new WeakReference<>(null);
+        lastBiomeQuarterX = Integer.MIN_VALUE;
+        lastBiomeQuarterY = Integer.MIN_VALUE;
+        lastBiomeQuarterZ = Integer.MIN_VALUE;
+        lastBiomeData = null;
+        cachedFrameScreen = new WeakReference<>(null);
+        cachedFrameEvaluation = null;
     }
 
     public void reload(ResourceManager resourceManager) {
@@ -86,6 +156,16 @@ public final class TipManager {
 
         List<TipDefinition> loaded = List.copyOf(merged.values());
         this.allTips = loaded;
+        boolean customPresent = false;
+        for (TipDefinition tip : loaded) {
+            if (!tip.conditions().customConditions().isEmpty()) {
+                customPresent = true;
+                break;
+            }
+        }
+        this.hasAnyCustomConditions = customPresent;
+        reloadVersion.incrementAndGet();
+        clearRuntimeCaches();
 
         TipComponentResolver.clearCache();
         TipRenderer.INSTANCE.onReload();
@@ -107,8 +187,93 @@ public final class TipManager {
         return allTips.size();
     }
 
+    /**
+     * Evaluates and caches the active screen's {@link ConditionContext}, blacklist state,
+     * eligible tips list, and effective position override with zero steady-frame allocations.
+     */
+    public FrameEvaluation evaluateScreenFrame(Minecraft mc, Screen screen, TipsRebornConfig config) {
+        TipsRebornConfig cfg = config == null ? TipsRebornConfig.defaultSnapshot() : config;
+        boolean inWorld = mc != null && mc.level != null && mc.player != null;
+        GameType gameMode = (inWorld && mc.gameMode != null) ? mc.gameMode.getPlayerMode() : null;
+        CachedBiomeData biomeData = inWorld ? resolveBiomeData(mc.level, mc.player.blockPosition()) : null;
+        String biomeId = biomeData != null ? biomeData.biomeId() : null;
+        ResourceKey<Level> dimensionKey = inWorld ? mc.level.dimension() : null;
+        Holder<DimensionType> dimensionTypeHolder = inWorld ? mc.level.dimensionTypeRegistration() : null;
+
+        long advVersion = AdvancementCache.getVersion();
+        long cfgVersion = TipsRebornConfig.getVersion();
+        long relVersion = reloadVersion.get();
+        long apiVersion = TipsRebornAPI.getVersion();
+        int screenW = screen != null ? screen.width : -1;
+        int screenH = screen != null ? screen.height : -1;
+
+        FrameEvaluation prev = cachedFrameEvaluation;
+        boolean keysMatch = prev != null
+                && cachedFrameScreen.get() == screen
+                && cachedFrameScreenW == screenW
+                && cachedFrameScreenH == screenH
+                && cachedFrameInWorld == inWorld
+                && cachedFrameGameMode == gameMode
+                && Objects.equals(cachedFrameBiomeId, biomeId)
+                && cachedFrameDimensionKey == dimensionKey
+                && cachedFrameDimensionTypeHolder == dimensionTypeHolder
+                && cachedFrameAdvancementVersion == advVersion
+                && cachedFrameConfigVersion == cfgVersion
+                && cachedFrameReloadVersion == relVersion
+                && cachedFrameApiVersion == apiVersion;
+
+        if (keysMatch) {
+            if (!hasAnyCustomConditions || prev.blacklisted()) {
+                return prev;
+            }
+            List<TipDefinition> refreshedEligible = getEligibleTips(prev.context(), cfg);
+            return new FrameEvaluation(prev.context(), false, refreshedEligible, prev.effectivePosition());
+        }
+
+        ConditionContext context = buildContextWithBiomeData(mc, screen, cfg, inWorld, gameMode, biomeData, dimensionKey, dimensionTypeHolder);
+        boolean blacklisted = VanillaScreenRegistry.isBlacklisted(context.screenTarget(), cfg, evaluator);
+        List<TipDefinition> eligible = blacklisted ? List.of() : getEligibleTips(context, cfg);
+        ScreenPositionOverride effectivePos = blacklisted
+                ? new ScreenPositionOverride(cfg.anchor, cfg.offsetX, cfg.offsetY)
+                : cfg.resolveEffectivePosition(context.screenTarget(), evaluator);
+
+        FrameEvaluation next = new FrameEvaluation(context, blacklisted, eligible, effectivePos);
+        cachedFrameScreen = new WeakReference<>(screen);
+        cachedFrameScreenW = screenW;
+        cachedFrameScreenH = screenH;
+        cachedFrameInWorld = inWorld;
+        cachedFrameGameMode = gameMode;
+        cachedFrameBiomeId = biomeId;
+        cachedFrameDimensionKey = dimensionKey;
+        cachedFrameDimensionTypeHolder = dimensionTypeHolder;
+        cachedFrameAdvancementVersion = advVersion;
+        cachedFrameConfigVersion = cfgVersion;
+        cachedFrameReloadVersion = relVersion;
+        cachedFrameApiVersion = apiVersion;
+        cachedFrameEvaluation = next;
+        return next;
+    }
+
     public ConditionContext buildContext(Minecraft mc, Screen screen) {
         TipsRebornConfig config = TipsRebornConfig.get();
+        boolean inWorld = mc != null && mc.level != null && mc.player != null;
+        GameType gameMode = (inWorld && mc.gameMode != null) ? mc.gameMode.getPlayerMode() : null;
+        CachedBiomeData biomeData = inWorld ? resolveBiomeData(mc.level, mc.player.blockPosition()) : null;
+        ResourceKey<Level> dimensionKey = inWorld ? mc.level.dimension() : null;
+        Holder<DimensionType> dimensionTypeHolder = inWorld ? mc.level.dimensionTypeRegistration() : null;
+        return buildContextWithBiomeData(mc, screen, config, inWorld, gameMode, biomeData, dimensionKey, dimensionTypeHolder);
+    }
+
+    private ConditionContext buildContextWithBiomeData(
+            Minecraft mc,
+            Screen screen,
+            TipsRebornConfig config,
+            boolean inWorld,
+            GameType gameMode,
+            CachedBiomeData biomeData,
+            ResourceKey<Level> dimensionKey,
+            Holder<DimensionType> dimensionTypeHolder
+    ) {
         ScreenTarget screenTarget = screen != null
                 ? VanillaScreenRegistry.buildScreenTarget(screen, config, evaluator)
                 : null;
@@ -117,41 +282,87 @@ public final class TipManager {
                 .screenTarget(screenTarget)
                 .loadedModIds(Platform.getModIds());
 
-        if (mc != null && mc.level != null && mc.player != null) {
+        if (inWorld && mc != null && mc.level != null) {
             builder.inWorld(true);
-
-            if (mc.gameMode != null) {
-                GameType mode = mc.gameMode.getPlayerMode();
-                if (mode != null) {
-                    builder.gameMode(mode.getName());
+            if (gameMode != null) {
+                builder.gameMode(gameMode.getName());
+            }
+            if (biomeData != null) {
+                builder.biomeId(biomeData.biomeId());
+                if (!biomeData.biomeTags().isEmpty()) {
+                    builder.biomeTags(biomeData.biomeTags());
                 }
             }
-
-            Holder<Biome> biomeHolder = mc.level.getBiome(mc.player.blockPosition());
-            biomeHolder.unwrapKey().ifPresent(key -> builder.biomeId(key.location().toString()));
-            List<String> biomeTagList = biomeHolder.tags()
-                    .map(tag -> tag.location().toString())
-                    .toList();
-            if (!biomeTagList.isEmpty()) {
-                builder.biomeTags(biomeTagList);
+            if (dimensionKey != null) {
+                builder.dimensionId(dimensionKey.location().toString());
             }
-
-            builder.dimensionId(mc.level.dimension().location().toString());
-            Holder<DimensionType> dimTypeHolder = mc.level.dimensionTypeRegistration();
-            dimTypeHolder.unwrapKey().ifPresent(key -> builder.dimensionTypeId(key.location().toString()));
-            List<String> dimTagList = dimTypeHolder.tags()
-                    .map(tag -> tag.location().toString())
-                    .toList();
-            if (!dimTagList.isEmpty()) {
-                builder.dimensionTags(dimTagList);
+            CachedDimensionTypeData dimData = resolveDimensionTypeData(dimensionTypeHolder);
+            if (dimData != null) {
+                builder.dimensionTypeId(dimData.dimensionTypeId());
+                if (!dimData.dimensionTags().isEmpty()) {
+                    builder.dimensionTags(dimData.dimensionTags());
+                }
             }
-
             builder.completedAdvancements(AdvancementCache.getCompleted());
         } else {
             builder.inWorld(false);
         }
 
         return builder.build();
+    }
+
+    private CachedBiomeData resolveBiomeData(Level level, BlockPos pos) {
+        if (level == null || pos == null) {
+            return null;
+        }
+        int qx = pos.getX() >> 2;
+        int qy = pos.getY() >> 2;
+        int qz = pos.getZ() >> 2;
+        if (lastBiomeLevel.get() == level
+                && qx == lastBiomeQuarterX
+                && qy == lastBiomeQuarterY
+                && qz == lastBiomeQuarterZ
+                && lastBiomeData != null) {
+            return lastBiomeData;
+        }
+
+        Holder<Biome> holder = level.getBiome(pos);
+        CachedBiomeData cached = biomeCache.get(holder);
+        if (cached == null) {
+            if (biomeCache.size() >= MAX_BIOME_CACHE_SIZE) {
+                biomeCache.clear();
+            }
+            String id = holder.unwrapKey().map(k -> k.location().toString()).orElse(null);
+            List<String> tagList = holder.tags().map(tag -> tag.location().toString()).toList();
+            Set<String> frozenTags = ConditionContext.freezeClean(tagList);
+            cached = new CachedBiomeData(id, frozenTags);
+            biomeCache.put(holder, cached);
+        }
+
+        lastBiomeLevel = new WeakReference<>(level);
+        lastBiomeQuarterX = qx;
+        lastBiomeQuarterY = qy;
+        lastBiomeQuarterZ = qz;
+        lastBiomeData = cached;
+        return cached;
+    }
+
+    private CachedDimensionTypeData resolveDimensionTypeData(Holder<DimensionType> holder) {
+        if (holder == null) {
+            return null;
+        }
+        CachedDimensionTypeData cached = dimensionTypeCache.get(holder);
+        if (cached == null) {
+            if (dimensionTypeCache.size() >= MAX_DIM_TYPE_CACHE_SIZE) {
+                dimensionTypeCache.clear();
+            }
+            String id = holder.unwrapKey().map(k -> k.location().toString()).orElse(null);
+            List<String> tagList = holder.tags().map(tag -> tag.location().toString()).toList();
+            Set<String> frozenTags = ConditionContext.freezeClean(tagList);
+            cached = new CachedDimensionTypeData(id, frozenTags);
+            dimensionTypeCache.put(holder, cached);
+        }
+        return cached;
     }
 
     public List<TipDefinition> getEligibleTips(ConditionContext context, TipsRebornConfig config) {
@@ -167,7 +378,7 @@ public final class TipManager {
                 result.add(tip);
             }
         }
-        return result;
+        return result.isEmpty() ? List.of() : List.copyOf(result);
     }
 
     public boolean matchesConditions(TipDefinition tip, ConditionContext context) {
@@ -361,12 +572,23 @@ public final class TipManager {
     }
 
     private static TipSourceType resolveResourceSourceType(String namespace, Resource resource) {
-        String packId = resource.sourcePackId();
-        boolean isExternalPack = packId != null && packId.startsWith("file/");
-        if (!isExternalPack && TipsReborn.MOD_ID.equals(namespace)) {
+        if (TipsReborn.MOD_ID.equals(namespace) && isBuiltInPackId(resource.sourcePackId())) {
             return TipSourceType.BUILT_IN;
         }
         return TipSourceType.RESOURCE_PACK;
+    }
+
+    static boolean isBuiltInPackId(String packId) {
+        if (packId == null || packId.isBlank()) {
+            return false;
+        }
+        String normalized = packId.trim().toLowerCase(Locale.ROOT);
+        return normalized.equals(TipsReborn.MOD_ID)
+                || normalized.equals("mod/" + TipsReborn.MOD_ID)
+                || normalized.equals("mod:" + TipsReborn.MOD_ID)
+                || normalized.equals("fabric")
+                || normalized.equals("mod_resources")
+                || normalized.equals("vanilla");
     }
 
     private static void logParseErrors(TipParser.ParseResult result) {

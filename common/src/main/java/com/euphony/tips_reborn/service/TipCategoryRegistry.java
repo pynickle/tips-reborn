@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Runtime registry merging built-in {@link TipCategory} definitions, Java API registrations,
@@ -19,16 +20,22 @@ public final class TipCategoryRegistry {
     public static final TipCategoryRegistry INSTANCE = new TipCategoryRegistry();
 
     private final Map<TipId, TipCategory> apiCategories = new ConcurrentHashMap<>();
+    private final AtomicLong version = new AtomicLong(1L);
     private volatile Map<TipId, TipCategory> loadedCategories = Map.of();
     private volatile Map<TipId, TipCategory> merged = buildMerged(Map.of(), Map.of());
 
     private TipCategoryRegistry() {
     }
 
+    public long getVersion() {
+        return version.get();
+    }
+
     public synchronized void registerApiCategory(TipCategory category) {
         Objects.requireNonNull(category, "category");
         apiCategories.put(category.id(), category);
         merged = buildMerged(apiCategories, loadedCategories);
+        version.incrementAndGet();
     }
 
     public synchronized void replaceLoadedCategories(Collection<TipCategory> loaded) {
@@ -42,6 +49,7 @@ public final class TipCategoryRegistry {
         }
         loadedCategories = Collections.unmodifiableMap(nextLoaded);
         merged = buildMerged(apiCategories, loadedCategories);
+        version.incrementAndGet();
     }
 
     public Optional<TipCategory> find(TipId id) {

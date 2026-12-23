@@ -1,15 +1,16 @@
 package com.euphony.tips_reborn.client.screen;
 
 import com.euphony.tips_reborn.client.ScreenLayoutSnapshotCache;
-import com.euphony.tips_reborn.client.ScreenLayoutSnapshotCache.ScreenLayoutSnapshot;
-import com.euphony.tips_reborn.client.ScreenLayoutSnapshotCache.WidgetBox;
 import com.euphony.tips_reborn.client.TipCardRenderer;
 import com.euphony.tips_reborn.config.TipsRebornConfig;
 import com.euphony.tips_reborn.model.ScreenPositionOverride;
 import com.euphony.tips_reborn.model.TipAnchor;
+import com.euphony.tips_reborn.service.ScreenSnapshotStore.ScreenLayoutSnapshot;
+import com.euphony.tips_reborn.service.ScreenSnapshotStore.WidgetBox;
 import com.euphony.tips_reborn.service.TipLayoutCalculator;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.LayoutResult;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.Rect;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -133,12 +134,29 @@ public final class ScreenPositionEditorScreen extends Screen {
     private int miniCardY;
     private int miniCardW;
     private int miniCardH;
-    private int virtualCardW = 140;
-    private int virtualCardH = 44;
+    private int activeVirtualCardW = 140;
+    private int activeVirtualCardH = 44;
 
     private boolean draggingCard;
     private double dragGrabOffsetX;
     private double dragGrabOffsetY;
+
+    // Cached sample wrapped lines & snapshot obstacle rects (zero per-frame re-wrapping/allocation)
+    private int cachedSampleVirtualW = -1;
+    private float cachedSampleMaxWidthPct = -1.0f;
+    private float cachedSampleCardScale = -1.0f;
+    private float cachedSampleTextScale = -1.0f;
+    private boolean cachedSampleShowHover;
+    private boolean cachedSampleShowBrowser;
+    private List<FormattedCharSequence> cachedSampleTitleLines = List.of();
+    private List<FormattedCharSequence> cachedSampleBodyLines = List.of();
+    private int cachedSampleTitleW;
+    private int cachedSampleTitleH;
+    private int cachedSampleBodyW;
+    private int cachedSampleBodyH;
+
+    private ScreenLayoutSnapshot cachedObstacleSnapshot;
+    private List<Rect> cachedObstacleRects = List.of();
 
     public ScreenPositionEditorScreen(Screen parent) {
         super(Component.translatable("gui.tips_reborn.screen_positions.title"));
@@ -147,7 +165,7 @@ public final class ScreenPositionEditorScreen extends Screen {
         if (config.screenPositions != null) {
             for (Map.Entry<String, ScreenPositionOverride> entry : config.screenPositions.entrySet()) {
                 if (entry.getKey() != null && !entry.getKey().isBlank() && entry.getValue() != null) {
-                    this.workingOverrides.put(entry.getKey().trim(), entry.getValue().normalized());
+                    putWorkingOverride(entry.getKey(), entry.getValue());
                 }
             }
         }
@@ -350,7 +368,9 @@ public final class ScreenPositionEditorScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if ((keyCode == 257 || keyCode == 335) && this.customTargetBox != null && this.customTargetBox.isFocused()) {
+        if ((keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER)
+                && this.customTargetBox != null
+                && this.customTargetBox.isFocused()) {
             addCustomTarget();
             return true;
         }
@@ -415,17 +435,11 @@ public final class ScreenPositionEditorScreen extends Screen {
         graphics.fill(this.canvasX + 1, thirdY1, this.canvasX + this.canvasW - 1, thirdY1 + 1, COLOR_GRID_LINE);
         graphics.fill(this.canvasX + 1, thirdY2, this.canvasX + this.canvasW - 1, thirdY2 + 1, COLOR_GRID_LINE);
 
-        // Compute realistic sample tip layout at effective override
+        // Compute realistic sample tip layout at effective override (reusing cached wrapped lines & obstacles)
         ScreenPositionOverride effective = getEffectivePosition(this.selectedKey);
         float cardScale = TipLayoutCalculator.sanitizeScale(config.cardScale);
         float textScale = TipLayoutCalculator.sanitizeScale(config.textScale);
-        int maxTextWidth = TipLayoutCalculator.computeMaxTextWidth(
-                this.virtualScreenW,
-                config.maxWidthPercent,
-                cardScale,
-                textScale
-        );
-        int maxTitleWidth = TipLayoutCalculator.computeMaxTitleWidth(
+        ensureSampleWrappedCached(
                 this.virtualScreenW,
                 config.maxWidthPercent,
                 cardScale,
@@ -434,17 +448,9 @@ public final class ScreenPositionEditorScreen extends Screen {
                 config.showBrowserButton
         );
 
-        Component sampleTitle = Component.translatable("gui.tips_reborn.chat_format.sample_title");
-        Component sampleBody = Component.translatable("gui.tips_reborn.chat_format.sample_text");
-        List<FormattedCharSequence> titleLines = this.font.split(sampleTitle, maxTitleWidth);
-        List<FormattedCharSequence> bodyLines = this.font.split(sampleBody, maxTextWidth);
-        int titleW = TipCardRenderer.measureMaxLineWidth(this.font, titleLines);
-        int titleH = titleLines.size() * this.font.lineHeight;
-        int bodyW = TipCardRenderer.measureMaxLineWidth(this.font, bodyLines);
-        int bodyH = bodyLines.size() * this.font.lineHeight;
-
-        List<WidgetBox> widgets = snapshotOpt.map(ScreenLayoutSnapshot::widgets).orElse(List.of());
-        List<Rect> obstacleRects = ScreenLayoutSnapshotCache.toRects(widgets);
+        ScreenLayoutSnapshot snapshot = snapshotOpt.orElse(null);
+        List<WidgetBox> widgets = snapshot != null ? snapshot.widgets() : List.of();
+        List<Rect> obstacleRects = getCachedObstacleRects(snapshot, widgets);
 
         LayoutResult preferredLayout = TipLayoutCalculator.calculate(
                 this.virtualScreenW,
@@ -455,10 +461,10 @@ public final class ScreenPositionEditorScreen extends Screen {
                 config.maxWidthPercent,
                 cardScale,
                 textScale,
-                titleW,
-                titleH,
-                bodyW,
-                bodyH,
+                this.cachedSampleTitleW,
+                this.cachedSampleTitleH,
+                this.cachedSampleBodyW,
+                this.cachedSampleBodyH,
                 config.showProgressBar,
                 config.showHoverControls,
                 config.showBrowserButton
@@ -474,10 +480,10 @@ public final class ScreenPositionEditorScreen extends Screen {
                 config.maxWidthPercent,
                 cardScale,
                 textScale,
-                titleW,
-                titleH,
-                bodyW,
-                bodyH,
+                this.cachedSampleTitleW,
+                this.cachedSampleTitleH,
+                this.cachedSampleBodyW,
+                this.cachedSampleBodyH,
                 config.showProgressBar,
                 config.showHoverControls,
                 config.showBrowserButton,
@@ -491,10 +497,10 @@ public final class ScreenPositionEditorScreen extends Screen {
         boolean shrunkByAvoidance = !hiddenByOverlap
                 && displayLayout.renderScale() < preferredLayout.renderScale() - 1e-3f;
 
-        // Track card bounds for dragging (always use preferred size for smooth 1:1 inverse math)
+        // Track displayed card bounds for dragging so avoidance-shrunk cards never jump on first pixel
         Rect activeCard = displayLayout.cardRect();
-        this.virtualCardW = preferredLayout.cardRect().width();
-        this.virtualCardH = preferredLayout.cardRect().height();
+        this.activeVirtualCardW = activeCard.width();
+        this.activeVirtualCardH = activeCard.height();
         this.miniCardX = this.canvasX + Math.round(activeCard.x() * this.canvasScale);
         this.miniCardY = this.canvasY + Math.round(activeCard.y() * this.canvasScale);
         this.miniCardW = Math.max(12, Math.round(activeCard.width() * this.canvasScale));
@@ -534,8 +540,8 @@ public final class ScreenPositionEditorScreen extends Screen {
                 graphics,
                 this.font,
                 displayLayout,
-                titleLines,
-                bodyLines,
+                this.cachedSampleTitleLines,
+                this.cachedSampleBodyLines,
                 hiddenByOverlap ? 0xE05A5A : 0xF0C674,
                 config.showBackgroundCard,
                 config.showProgressBar,
@@ -643,42 +649,102 @@ public final class ScreenPositionEditorScreen extends Screen {
         }
     }
 
+    private void ensureSampleWrappedCached(
+            int screenW,
+            float maxWidthPct,
+            float cardScale,
+            float textScale,
+            boolean showHover,
+            boolean showBrowser
+    ) {
+        if (this.cachedSampleVirtualW == screenW
+                && Float.compare(this.cachedSampleMaxWidthPct, maxWidthPct) == 0
+                && Float.compare(this.cachedSampleCardScale, cardScale) == 0
+                && Float.compare(this.cachedSampleTextScale, textScale) == 0
+                && this.cachedSampleShowHover == showHover
+                && this.cachedSampleShowBrowser == showBrowser
+                && !this.cachedSampleBodyLines.isEmpty()) {
+            return;
+        }
+        int maxTextWidth = TipLayoutCalculator.computeMaxTextWidth(screenW, maxWidthPct, cardScale, textScale);
+        int maxTitleWidth = TipLayoutCalculator.computeMaxTitleWidth(
+                screenW, maxWidthPct, cardScale, textScale, showHover, showBrowser
+        );
+        Component sampleTitle = Component.translatable("gui.tips_reborn.chat_format.sample_title");
+        Component sampleBody = Component.translatable("gui.tips_reborn.chat_format.sample_text");
+        List<FormattedCharSequence> titleLines = this.font.split(sampleTitle, maxTitleWidth);
+        List<FormattedCharSequence> bodyLines = this.font.split(sampleBody, maxTextWidth);
+
+        this.cachedSampleVirtualW = screenW;
+        this.cachedSampleMaxWidthPct = maxWidthPct;
+        this.cachedSampleCardScale = cardScale;
+        this.cachedSampleTextScale = textScale;
+        this.cachedSampleShowHover = showHover;
+        this.cachedSampleShowBrowser = showBrowser;
+        this.cachedSampleTitleLines = titleLines;
+        this.cachedSampleBodyLines = bodyLines;
+        this.cachedSampleTitleW = TipCardRenderer.measureMaxLineWidth(this.font, titleLines);
+        this.cachedSampleTitleH = titleLines.size() * this.font.lineHeight;
+        this.cachedSampleBodyW = TipCardRenderer.measureMaxLineWidth(this.font, bodyLines);
+        this.cachedSampleBodyH = bodyLines.size() * this.font.lineHeight;
+    }
+
+    private List<Rect> getCachedObstacleRects(ScreenLayoutSnapshot snapshot, List<WidgetBox> widgets) {
+        if (snapshot == null || widgets.isEmpty()) {
+            this.cachedObstacleSnapshot = null;
+            this.cachedObstacleRects = List.of();
+            return List.of();
+        }
+        if (snapshot != this.cachedObstacleSnapshot) {
+            this.cachedObstacleSnapshot = snapshot;
+            this.cachedObstacleRects = ScreenLayoutSnapshotCache.toRects(widgets);
+        }
+        return this.cachedObstacleRects;
+    }
+
     private void renderAnchorDots(GuiGraphics graphics, TipAnchor activeAnchor, int mouseX, int mouseY) {
         for (TipAnchor anchor : TipAnchor.values()) {
-            int[] pt = getAnchorDotPos(anchor);
+            int dotX = getAnchorDotX(anchor);
+            int dotY = getAnchorDotY(anchor);
             boolean active = anchor == activeAnchor;
-            boolean hovered = isNearDot(mouseX, mouseY, pt[0], pt[1]);
+            boolean hovered = isNearDot(mouseX, mouseY, dotX, dotY);
             int radius = (active || hovered) ? 3 : 2;
             int color = active ? COLOR_ACCENT : (hovered ? 0xFFDCE4F2 : 0x889AA8C4);
-            graphics.fill(pt[0] - radius, pt[1] - radius, pt[0] + radius + 1, pt[1] + radius + 1, color);
+            graphics.fill(dotX - radius, dotY - radius, dotX + radius + 1, dotY + radius + 1, color);
             if (active) {
-                graphics.renderOutline(pt[0] - radius - 1, pt[1] - radius - 1, radius * 2 + 3, radius * 2 + 3, 0xCCFFFFFF);
+                graphics.renderOutline(dotX - radius - 1, dotY - radius - 1, radius * 2 + 3, radius * 2 + 3, 0xCCFFFFFF);
             }
         }
     }
 
-    private int[] getAnchorDotPos(TipAnchor anchor) {
-        int pad = Math.max(6, Math.min(12, Math.round(10 * this.canvasScale)));
-        int x = switch (anchor) {
-            case TOP_LEFT, MIDDLE_LEFT, BOTTOM_LEFT -> this.canvasX + pad;
-            case TOP_CENTER, MIDDLE_CENTER, BOTTOM_CENTER -> this.canvasX + this.canvasW / 2;
-            case TOP_RIGHT, MIDDLE_RIGHT, BOTTOM_RIGHT -> this.canvasX + this.canvasW - pad;
+    private int getAnchorDotPad() {
+        return Math.max(6, Math.min(12, Math.round(10 * this.canvasScale)));
+    }
+
+    private int getAnchorDotX(TipAnchor anchor) {
+        int pad = getAnchorDotPad();
+        return switch (anchor.horizontal()) {
+            case LEFT -> this.canvasX + pad;
+            case CENTER -> this.canvasX + this.canvasW / 2;
+            case RIGHT -> this.canvasX + this.canvasW - pad;
         };
-        int y = switch (anchor) {
-            case TOP_LEFT, TOP_CENTER, TOP_RIGHT -> this.canvasY + pad;
-            case MIDDLE_LEFT, MIDDLE_CENTER, MIDDLE_RIGHT -> this.canvasY + this.canvasH / 2;
-            case BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT -> this.canvasY + this.canvasH - pad;
+    }
+
+    private int getAnchorDotY(TipAnchor anchor) {
+        int pad = getAnchorDotPad();
+        return switch (anchor.vertical()) {
+            case TOP -> this.canvasY + pad;
+            case MIDDLE -> this.canvasY + this.canvasH / 2;
+            case BOTTOM -> this.canvasY + this.canvasH - pad;
         };
-        return new int[]{x, y};
     }
 
     private TipAnchor hitTestAnchorDot(double mouseX, double mouseY) {
         TipAnchor closest = null;
         double bestDistSq = ANCHOR_DOT_HIT_RADIUS * ANCHOR_DOT_HIT_RADIUS;
         for (TipAnchor anchor : TipAnchor.values()) {
-            int[] pt = getAnchorDotPos(anchor);
-            double dx = mouseX - pt[0];
-            double dy = mouseY - pt[1];
+            double dx = mouseX - getAnchorDotX(anchor);
+            double dy = mouseY - getAnchorDotY(anchor);
             double distSq = dx * dx + dy * dy;
             if (distSq <= bestDistSq) {
                 bestDistSq = distSq;
@@ -710,12 +776,15 @@ public final class ScreenPositionEditorScreen extends Screen {
         int rawVirtualX = (int) Math.round((targetMiniX - this.canvasX) / this.canvasScale);
         int rawVirtualY = (int) Math.round((targetMiniY - this.canvasY) / this.canvasScale);
 
-        int minX = Math.min(TipLayoutCalculator.DEFAULT_MARGIN, Math.max(0, this.virtualScreenW - this.virtualCardW));
-        int maxX = Math.max(minX, this.virtualScreenW - TipLayoutCalculator.DEFAULT_MARGIN - this.virtualCardW);
+        int cardW = Math.max(1, this.activeVirtualCardW);
+        int cardH = Math.max(1, this.activeVirtualCardH);
+
+        int minX = Math.min(TipLayoutCalculator.DEFAULT_MARGIN, Math.max(0, this.virtualScreenW - cardW));
+        int maxX = Math.max(minX, this.virtualScreenW - TipLayoutCalculator.DEFAULT_MARGIN - cardW);
         int clampedX = Math.max(minX, Math.min(maxX, rawVirtualX));
 
-        int minY = Math.min(TipLayoutCalculator.DEFAULT_MARGIN, Math.max(0, this.virtualScreenH - this.virtualCardH));
-        int maxY = Math.max(minY, this.virtualScreenH - TipLayoutCalculator.DEFAULT_MARGIN - this.virtualCardH);
+        int minY = Math.min(TipLayoutCalculator.DEFAULT_MARGIN, Math.max(0, this.virtualScreenH - cardH));
+        int maxY = Math.max(minY, this.virtualScreenH - TipLayoutCalculator.DEFAULT_MARGIN - cardH);
         int clampedY = Math.max(minY, Math.min(maxY, rawVirtualY));
 
         ScreenPositionOverride override = TipLayoutCalculator.fromCardPosition(
@@ -723,23 +792,21 @@ public final class ScreenPositionEditorScreen extends Screen {
                 this.virtualScreenH,
                 clampedX,
                 clampedY,
-                this.virtualCardW,
-                this.virtualCardH
+                cardW,
+                cardH
         );
-        this.workingOverrides.put(this.selectedKey, override);
+        putWorkingOverride(this.selectedKey, override);
         syncControlsFromSelection(true);
     }
 
     private void snapToAnchor(TipAnchor anchor) {
-        int offX = switch (anchor) {
-            case TOP_CENTER, MIDDLE_CENTER, BOTTOM_CENTER -> 0;
-            default -> TipsRebornConfig.DEFAULT_OFFSET_X;
-        };
-        int offY = switch (anchor) {
-            case MIDDLE_LEFT, MIDDLE_CENTER, MIDDLE_RIGHT -> 0;
-            default -> TipsRebornConfig.DEFAULT_OFFSET_Y;
-        };
-        this.workingOverrides.put(this.selectedKey, new ScreenPositionOverride(anchor, offX, offY));
+        int offX = anchor.horizontal() == TipAnchor.HorizontalAlignment.CENTER
+                ? 0
+                : TipsRebornConfig.DEFAULT_OFFSET_X;
+        int offY = anchor.vertical() == TipAnchor.VerticalAlignment.MIDDLE
+                ? 0
+                : TipsRebornConfig.DEFAULT_OFFSET_Y;
+        putWorkingOverride(this.selectedKey, new ScreenPositionOverride(anchor, offX, offY));
         syncControlsFromSelection(true);
     }
 
@@ -747,7 +814,7 @@ public final class ScreenPositionEditorScreen extends Screen {
         ScreenPositionOverride current = getEffectivePosition(this.selectedKey);
         TipAnchor[] values = TipAnchor.values();
         TipAnchor next = values[(current.anchor().ordinal() + 1) % values.length];
-        this.workingOverrides.put(
+        putWorkingOverride(
                 this.selectedKey,
                 new ScreenPositionOverride(next, current.offsetX(), current.offsetY())
         );
@@ -763,7 +830,7 @@ public final class ScreenPositionEditorScreen extends Screen {
             return;
         }
         ScreenPositionOverride current = getEffectivePosition(this.selectedKey);
-        this.workingOverrides.put(
+        putWorkingOverride(
                 this.selectedKey,
                 new ScreenPositionOverride(current.anchor(), parsed, current.offsetY())
         );
@@ -779,7 +846,7 @@ public final class ScreenPositionEditorScreen extends Screen {
             return;
         }
         ScreenPositionOverride current = getEffectivePosition(this.selectedKey);
-        this.workingOverrides.put(
+        putWorkingOverride(
                 this.selectedKey,
                 new ScreenPositionOverride(current.anchor(), current.offsetX(), parsed)
         );
@@ -787,7 +854,7 @@ public final class ScreenPositionEditorScreen extends Screen {
     }
 
     private void clearSelectedOverride() {
-        this.workingOverrides.remove(this.selectedKey);
+        removeWorkingOverride(this.selectedKey);
         syncControlsFromSelection(true);
     }
 
@@ -800,8 +867,9 @@ public final class ScreenPositionEditorScreen extends Screen {
         if (trimmed.isEmpty()) {
             return;
         }
-        String existingKey = findMatchingListKey(trimmed);
-        String targetKey = existingKey != null ? existingKey : trimmed;
+        String canonical = TipsRebornConfig.canonicalizeScreenPositionKey(trimmed);
+        String existingKey = findMatchingListKey(canonical);
+        String targetKey = existingKey != null ? existingKey : canonical;
         if (!isBuiltInPreset(targetKey)) {
             this.sessionCustomKeys.add(targetKey);
             this.removedRecentKeys.remove(targetKey.toLowerCase(Locale.ROOT));
@@ -817,7 +885,7 @@ public final class ScreenPositionEditorScreen extends Screen {
             return;
         }
         String keyToRemove = this.selectedKey;
-        this.workingOverrides.remove(keyToRemove);
+        removeWorkingOverride(keyToRemove);
         this.sessionCustomKeys.removeIf(k -> k.equalsIgnoreCase(keyToRemove));
         this.removedRecentKeys.add(keyToRemove.toLowerCase(Locale.ROOT));
         this.selectedKey = BUILT_IN_PRESETS.get(0).key();
@@ -830,8 +898,8 @@ public final class ScreenPositionEditorScreen extends Screen {
         config.screenPositions = new LinkedHashMap<>(this.workingOverrides);
         config.normalize();
         TipsRebornConfig.save();
-        for (String removed : this.removedRecentKeys) {
-            ScreenLayoutSnapshotCache.INSTANCE.removeRecentCustomKey(removed);
+        if (!this.removedRecentKeys.isEmpty()) {
+            ScreenLayoutSnapshotCache.INSTANCE.removeRecentCustomKeys(this.removedRecentKeys);
         }
         this.onClose();
     }
@@ -847,7 +915,7 @@ public final class ScreenPositionEditorScreen extends Screen {
 
     private void syncControlsFromSelection(boolean updateEditBoxes) {
         ScreenPositionOverride effective = getEffectivePosition(this.selectedKey);
-        boolean hasOverride = this.workingOverrides.containsKey(this.selectedKey);
+        boolean hasOverride = hasWorkingOverride(this.selectedKey);
 
         this.syncingControls = true;
         try {
@@ -937,8 +1005,54 @@ public final class ScreenPositionEditorScreen extends Screen {
         return null;
     }
 
+    private ScreenPositionOverride getWorkingOverride(String key) {
+        if (key == null || key.isBlank()) {
+            return null;
+        }
+        ScreenPositionOverride exact = this.workingOverrides.get(key);
+        if (exact != null) {
+            return exact;
+        }
+        for (Map.Entry<String, ScreenPositionOverride> entry : this.workingOverrides.entrySet()) {
+            if (entry.getKey().equalsIgnoreCase(key)) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    private boolean hasWorkingOverride(String key) {
+        return getWorkingOverride(key) != null;
+    }
+
+    private void putWorkingOverride(String key, ScreenPositionOverride value) {
+        if (key == null || key.isBlank() || value == null) {
+            return;
+        }
+        String canonical = TipsRebornConfig.canonicalizeScreenPositionKey(key);
+        String existingKey = null;
+        for (String existing : this.workingOverrides.keySet()) {
+            if (existing.equalsIgnoreCase(canonical)) {
+                existingKey = existing;
+                break;
+            }
+        }
+        String targetKey = existingKey != null && !canonical.contains(":") ? existingKey : canonical;
+        if (existingKey != null && !existingKey.equals(targetKey)) {
+            this.workingOverrides.remove(existingKey);
+        }
+        this.workingOverrides.put(targetKey, value);
+    }
+
+    private void removeWorkingOverride(String key) {
+        if (key == null || key.isBlank()) {
+            return;
+        }
+        this.workingOverrides.entrySet().removeIf(entry -> entry.getKey().equalsIgnoreCase(key));
+    }
+
     private ScreenPositionOverride getEffectivePosition(String key) {
-        ScreenPositionOverride override = this.workingOverrides.get(key);
+        ScreenPositionOverride override = getWorkingOverride(key);
         if (override != null) {
             return override;
         }
@@ -972,17 +1086,7 @@ public final class ScreenPositionEditorScreen extends Screen {
     }
 
     private static String shortAnchorBadge(TipAnchor anchor) {
-        return switch (anchor == null ? TipAnchor.BOTTOM_LEFT : anchor) {
-            case TOP_LEFT -> "TL";
-            case TOP_CENTER -> "TC";
-            case TOP_RIGHT -> "TR";
-            case MIDDLE_LEFT -> "ML";
-            case MIDDLE_CENTER -> "MC";
-            case MIDDLE_RIGHT -> "MR";
-            case BOTTOM_LEFT -> "BL";
-            case BOTTOM_CENTER -> "BC";
-            case BOTTOM_RIGHT -> "BR";
-        };
+        return (anchor == null ? TipAnchor.BOTTOM_LEFT : anchor).shortCode();
     }
 
     private static boolean isSignedIntegerPrefix(String text) {
@@ -1059,7 +1163,7 @@ public final class ScreenPositionEditorScreen extends Screen {
                 boolean hovered,
                 float partialTick
         ) {
-            ScreenPositionOverride override = ScreenPositionEditorScreen.this.workingOverrides.get(this.item.key());
+            ScreenPositionOverride override = ScreenPositionEditorScreen.this.getWorkingOverride(this.item.key());
             boolean hasOverride = override != null;
 
             String badgeText = hasOverride

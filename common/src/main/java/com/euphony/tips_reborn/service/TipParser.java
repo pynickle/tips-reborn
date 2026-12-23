@@ -339,7 +339,7 @@ public final class TipParser {
         ));
     }
 
-    private static boolean isValidComponentJson(JsonElement element) {
+    public static boolean isValidComponentJson(JsonElement element) {
         if (element == null || element.isJsonNull()) {
             return false;
         }

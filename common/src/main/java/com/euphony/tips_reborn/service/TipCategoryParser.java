@@ -81,7 +81,7 @@ public final class TipCategoryParser {
         } else if (defaultId == null && root.entrySet().isEmpty()) {
             // Empty categories.json map is valid
             return new ParseResult(categories, errors);
-        } else if (defaultId == null || isCategoryMapObject(root)) {
+        } else if (defaultId == null || isCategoryMapObject(root, defaultNamespace)) {
             parseObjectMap(root, defaultNamespace, label, categories, errors);
         } else {
             parseCategoryObject(root, defaultNamespace, defaultId, label, categories, errors);
@@ -136,15 +136,15 @@ public final class TipCategoryParser {
         return root.has("title") || root.has("color") || root.has("id") || root.has("translation_key");
     }
 
-    private static boolean isCategoryMapObject(JsonObject root) {
+    private static boolean isCategoryMapObject(JsonObject root, String defaultNamespace) {
         if (root.entrySet().isEmpty()) {
             return false;
         }
         for (Map.Entry<String, JsonElement> entry : root.entrySet()) {
-            if (!entry.getValue().isJsonObject()) {
+            if (entry.getValue() == null || !entry.getValue().isJsonObject()) {
                 return false;
             }
-            if (TipId.tryParse(entry.getKey()).isEmpty()) {
+            if (resolveId(entry.getKey(), defaultNamespace).isEmpty()) {
                 return false;
             }
         }
@@ -230,7 +230,7 @@ public final class TipCategoryParser {
         JsonElement titleJson = null;
         if (obj.has("title") && !obj.get("title").isJsonNull()) {
             JsonElement titleEl = obj.get("title");
-            if (!isValidComponentJson(titleEl)) {
+            if (!TipParser.isValidComponentJson(titleEl)) {
                 localErrors.add(contextLabel + ": 'title' must be a JSON text component (string, object, or array)");
             } else {
                 titleJson = titleEl;
@@ -278,15 +278,5 @@ public final class TipCategoryParser {
             return TipId.tryParse(defaultNamespace + ":" + trimmed);
         }
         return Optional.empty();
-    }
-
-    private static boolean isValidComponentJson(JsonElement element) {
-        if (element == null || element.isJsonNull()) {
-            return false;
-        }
-        if (element.isJsonObject() || element.isJsonArray()) {
-            return true;
-        }
-        return element.isJsonPrimitive() && element.getAsJsonPrimitive().isString();
     }
 }

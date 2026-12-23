@@ -98,7 +98,7 @@ $env:JAVA_HOME = "C:\Users\23304\.jdks\jdk-21.0.12.101-hotspot"
   - 右侧元信息分色清晰：`来源`（内置金色 / 本地天蓝 + 浅青子目录 / 资源包紫罗兰）、`分类`（5×5 色块 + 分类强调色）、`时长`（动态薄荷绿 / 固定 `cycle_time` 琥珀色）、`ID`（柔和灰）。
   - 选中 `qa_demo:mod_loaded_pass` -> 绿勾（当前满足条件）；选中 `qa_demo:mod_loaded_fail` -> 黄叹号（未满足条件）且不会出现在轮播中。
   - 在创造模式主世界平原/森林中检查 `qa_demo:creative_in_world`、`qa_demo:overworld_forest_or_plains` 为满足，而 `qa_demo:nether_only` 为未满足；执行 `/execute in minecraft:the_nether run tp ~ ~ ~` 后再打开浏览器，`qa_demo:nether_only` 变为满足。
-- [ ] **三键屏蔽**：点击「屏蔽提示」/「屏蔽分类」/「屏蔽来源」，确认状态图标立即切换为红叉并持久化写入 `config/tips_reborn/config.json`；再取消屏蔽恢复。
+- [ ] **双键屏蔽**：点击「屏蔽提示」/「屏蔽来源」，确认状态图标立即切换为红叉并持久化写入 `config/tips_reborn/config.json`；再取消屏蔽恢复。
 - [ ] **重新加载**：点击「重新加载」按钮，确认列表与自定义分类同步刷新且无异常。
 
 ### 5. 可选 YACL 配置界面与无 YACL 降级界面

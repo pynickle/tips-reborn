@@ -29,14 +29,57 @@ public final class TipComponentResolver {
     private static final Map<TipId, ResolvedTip> CACHE = new ConcurrentHashMap<>();
     private static final Map<TipId, Component> CATEGORY_NAME_CACHE = new ConcurrentHashMap<>();
     private static final List<String> MODERN_CLICK_VALUE_KEYS = List.of("url", "command", "path", "page");
+    private static volatile long cachedCategoryVersion = -1L;
 
     private TipComponentResolver() {
     }
 
-    public record ResolvedTip(Component title, Component body, int accentColor) {
+    public static final class ResolvedTip {
+        private final Component title;
+        private final Component body;
+        private final int accentColor;
+        private volatile String plainTitleText;
+        private volatile String plainBodyText;
+
+        public ResolvedTip(Component title, Component body, int accentColor) {
+            this.title = title;
+            this.body = body;
+            this.accentColor = accentColor;
+        }
+
+        public Component title() {
+            return title;
+        }
+
+        public Component body() {
+            return body;
+        }
+
+        public int accentColor() {
+            return accentColor;
+        }
+
+        public String plainTitleText() {
+            String cached = plainTitleText;
+            if (cached == null) {
+                cached = title != null ? title.getString() : "";
+                plainTitleText = cached;
+            }
+            return cached;
+        }
+
+        public String plainBodyText() {
+            String cached = plainBodyText;
+            if (cached == null) {
+                cached = body != null ? body.getString() : "";
+                plainBodyText = cached;
+            }
+            return cached;
+        }
     }
 
     public static ResolvedTip resolve(TipDefinition tip) {
+        ensureCacheFresh();
         if (tip == null) {
             return new ResolvedTip(defaultTitle(null), Component.empty(), TipCategory.GENERAL.accentColor());
         }
@@ -44,7 +87,34 @@ public final class TipComponentResolver {
     }
 
     public static String getPlainText(TipDefinition tip) {
-        return resolve(tip).body().getString();
+        return resolve(tip).plainBodyText();
+    }
+
+    /**
+     * Returns an unstyled default title component for tips without an explicit custom {@code titleJson},
+     * allowing periodic chat format templates (e.g. {@code &6&l[%title%]&r %text%}) to color built-in titles.
+     */
+    public static Component defaultTitleText(TipId categoryId) {
+        ensureCacheFresh();
+        if (categoryId == null) {
+            return Component.translatable("tips_reborn.title.default");
+        }
+        return resolveCategoryName(categoryId);
+    }
+
+    /**
+     * Resolves the title component for periodic chat formatting: tips with an explicit custom
+     * {@code titleJson} preserve their custom styling, while default titles remain uncolored so
+     * {@code periodicChatFormat} color codes apply cleanly (matching {@code ChatFormatEditorScreen}).
+     */
+    public static Component resolveChatTitle(TipDefinition tip) {
+        if (tip == null) {
+            return defaultTitleText(null);
+        }
+        if (tip.titleJson() != null) {
+            return resolve(tip).title();
+        }
+        return defaultTitleText(tip.category());
     }
 
     public static int getAccentColor(TipDefinition tip) {
@@ -65,6 +135,7 @@ public final class TipComponentResolver {
      * </ol>
      */
     public static Component resolveCategoryName(TipId categoryId) {
+        ensureCacheFresh();
         TipId effectiveId = categoryId == null ? TipCategory.GENERAL.id() : categoryId;
         return CATEGORY_NAME_CACHE.computeIfAbsent(effectiveId, TipComponentResolver::buildCategoryName);
     }
@@ -72,6 +143,16 @@ public final class TipComponentResolver {
     public static void clearCache() {
         CACHE.clear();
         CATEGORY_NAME_CACHE.clear();
+        cachedCategoryVersion = TipCategoryRegistry.INSTANCE.getVersion();
+    }
+
+    private static void ensureCacheFresh() {
+        long currentVersion = TipCategoryRegistry.INSTANCE.getVersion();
+        if (cachedCategoryVersion != currentVersion) {
+            CACHE.clear();
+            CATEGORY_NAME_CACHE.clear();
+            cachedCategoryVersion = currentVersion;
+        }
     }
 
     /**

@@ -40,6 +40,19 @@ public final class TipBagScheduler {
     private boolean userPaused;
     private boolean hovered;
 
+    // Hot-path caches to avoid per-frame LinkedHashMap / duration recomputation
+    private List<TipDefinition> lastEligibleRef;
+    private int lastEligibleSize = -1;
+    private Map<TipId, TipDefinition> lastEligibleById;
+
+    private TipId cachedDurationTipId;
+    private Integer cachedDurationTipOverride;
+    private CyclePolicy cachedDurationPolicy;
+    private int cachedDurationDefaultMs;
+    private int cachedDurationMinMs;
+    private int cachedDurationMaxMs;
+    private float cachedDurationSpeedMult;
+
     public TipBagScheduler() {
         this(new Random());
     }
@@ -103,15 +116,33 @@ public final class TipBagScheduler {
         currentTip = null;
         elapsedMs = 0L;
         currentDurationMs = TipsRebornConfig.DEFAULT_CYCLE_TIME_MS;
+        lastEligibleRef = null;
+        lastEligibleSize = -1;
+        lastEligibleById = null;
+        cachedDurationTipId = null;
     }
 
     public TipDefinition syncEligible(List<TipDefinition> eligible) {
         if (eligible == null || eligible.isEmpty()) {
             currentTip = null;
             elapsedMs = 0L;
+            lastEligibleRef = null;
+            lastEligibleSize = -1;
+            lastEligibleById = null;
+            cachedDurationTipId = null;
             return null;
         }
+        if (eligible == lastEligibleRef
+                && eligible.size() == lastEligibleSize
+                && currentTip != null
+                && lastEligibleById != null
+                && lastEligibleById.containsKey(currentTip.id())) {
+            return currentTip;
+        }
         Map<TipId, TipDefinition> eligibleById = indexById(eligible);
+        lastEligibleRef = eligible;
+        lastEligibleSize = eligible.size();
+        lastEligibleById = eligibleById;
         if (currentTip != null && eligibleById.containsKey(currentTip.id())) {
             currentTip = eligibleById.get(currentTip.id());
             return currentTip;
@@ -121,6 +152,7 @@ public final class TipBagScheduler {
         TipDefinition drawn = drawFromBag(eligible, eligibleById, avoidId);
         currentTip = drawn;
         elapsedMs = 0L;
+        cachedDurationTipId = null;
         return currentTip;
     }
 
@@ -137,7 +169,7 @@ public final class TipBagScheduler {
         }
 
         boolean switched = !synced.id().equals(previousId);
-        currentDurationMs = resolveDuration(synced, plainTextResolver, config);
+        updateCachedDuration(synced, plainTextResolver, config);
         if (switched) {
             return synced;
         }
@@ -147,7 +179,7 @@ public final class TipBagScheduler {
             if (elapsedMs >= currentDurationMs) {
                 TipDefinition advanced = next(eligible);
                 if (advanced != null) {
-                    currentDurationMs = resolveDuration(advanced, plainTextResolver, config);
+                    updateCachedDuration(advanced, plainTextResolver, config);
                 }
                 return advanced;
             }
@@ -159,9 +191,13 @@ public final class TipBagScheduler {
         if (eligible == null || eligible.isEmpty()) {
             currentTip = null;
             elapsedMs = 0L;
+            lastEligibleRef = null;
+            lastEligibleSize = -1;
+            lastEligibleById = null;
+            cachedDurationTipId = null;
             return null;
         }
-        Map<TipId, TipDefinition> eligibleById = indexById(eligible);
+        Map<TipId, TipDefinition> eligibleById = getOrIndexEligible(eligible);
         TipId previousId = currentTip != null ? currentTip.id() : null;
 
         if (previousId != null) {
@@ -175,6 +211,7 @@ public final class TipBagScheduler {
 
         currentTip = nextTip;
         elapsedMs = 0L;
+        cachedDurationTipId = null;
         return currentTip;
     }
 
@@ -182,9 +219,13 @@ public final class TipBagScheduler {
         if (eligible == null || eligible.isEmpty()) {
             currentTip = null;
             elapsedMs = 0L;
+            lastEligibleRef = null;
+            lastEligibleSize = -1;
+            lastEligibleById = null;
+            cachedDurationTipId = null;
             return null;
         }
-        Map<TipId, TipDefinition> eligibleById = indexById(eligible);
+        Map<TipId, TipDefinition> eligibleById = getOrIndexEligible(eligible);
         TipDefinition prevTip = popFirstEligible(history, eligibleById);
         if (prevTip == null) {
             return syncEligible(eligible);
@@ -194,6 +235,7 @@ public final class TipBagScheduler {
         }
         currentTip = prevTip;
         elapsedMs = 0L;
+        cachedDurationTipId = null;
         return currentTip;
     }
 
@@ -249,13 +291,58 @@ public final class TipBagScheduler {
                 || script == Character.UnicodeScript.HANGUL;
     }
 
+    private void updateCachedDuration(
+            TipDefinition tip,
+            Function<TipDefinition, String> plainTextResolver,
+            TipsRebornConfig config
+    ) {
+        TipsRebornConfig cfg = config == null ? TipsRebornConfig.defaultSnapshot() : config;
+        TipId tipId = tip.id();
+        Integer tipOverride = tip.cycleTimeMs();
+        if (tipId.equals(cachedDurationTipId)
+                && Objects.equals(tipOverride, cachedDurationTipOverride)
+                && cfg.cycleMode == cachedDurationPolicy
+                && cfg.defaultCycleTimeMs == cachedDurationDefaultMs
+                && cfg.minCycleTimeMs == cachedDurationMinMs
+                && cfg.maxCycleTimeMs == cachedDurationMaxMs
+                && Float.compare(cfg.readingSpeedMultiplier, cachedDurationSpeedMult) == 0) {
+            return;
+        }
+        currentDurationMs = resolveDuration(tip, plainTextResolver, cfg);
+        cachedDurationTipId = tipId;
+        cachedDurationTipOverride = tipOverride;
+        cachedDurationPolicy = cfg.cycleMode;
+        cachedDurationDefaultMs = cfg.defaultCycleTimeMs;
+        cachedDurationMinMs = cfg.minCycleTimeMs;
+        cachedDurationMaxMs = cfg.maxCycleTimeMs;
+        cachedDurationSpeedMult = cfg.readingSpeedMultiplier;
+    }
+
     private static long resolveDuration(
             TipDefinition tip,
             Function<TipDefinition, String> plainTextResolver,
             TipsRebornConfig config
     ) {
+        if (tip != null && tip.cycleTimeMs() != null && tip.cycleTimeMs() > 0) {
+            return tip.cycleTimeMs();
+        }
+        TipsRebornConfig cfg = config == null ? TipsRebornConfig.defaultSnapshot() : config;
+        if (cfg.cycleMode == CyclePolicy.FIXED) {
+            return cfg.defaultCycleTimeMs;
+        }
         String plainText = plainTextResolver != null ? plainTextResolver.apply(tip) : "";
-        return computeDurationMs(tip, plainText, config);
+        return computeDurationMs(tip, plainText, cfg);
+    }
+
+    private Map<TipId, TipDefinition> getOrIndexEligible(List<TipDefinition> eligible) {
+        if (eligible == lastEligibleRef && eligible.size() == lastEligibleSize && lastEligibleById != null) {
+            return lastEligibleById;
+        }
+        Map<TipId, TipDefinition> indexed = indexById(eligible);
+        lastEligibleRef = eligible;
+        lastEligibleSize = eligible.size();
+        lastEligibleById = indexed;
+        return indexed;
     }
 
     private void pushHistory(TipId id) {

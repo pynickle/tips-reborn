@@ -372,6 +372,31 @@ class TipsRebornConfigTest {
         assertEquals(globalPos, config.resolveEffectivePosition(customTarget, evaluator));
     }
 
+    @Test
+    void cleanScreenPositionsDeduplicatesCaseInsensitivelyAndCanonicalizesSemanticKeys() {
+        String rawJson = """
+                {
+                  "screenPositions": {
+                    "Minecraft:Pause": { "anchor": "TOP_LEFT", "offsetX": 12, "offsetY": 14 },
+                    "minecraft:pause": { "anchor": "TOP_RIGHT", "offsetX": 20, "offsetY": 22 },
+                    "TIPS_REBORN:DEFAULT": { "anchor": "BOTTOM_CENTER", "offsetX": 0, "offsetY": 15 },
+                    "com.example.CustomScreen": { "anchor": "MIDDLE_LEFT", "offsetX": 8, "offsetY": 0 },
+                    "COM.EXAMPLE.CUSTOMSCREEN": { "anchor": "MIDDLE_RIGHT", "offsetX": 16, "offsetY": 4 }
+                  }
+                }
+                """;
+        TipsRebornConfig loaded = TipsRebornConfig.fromJson(rawJson);
+
+        assertEquals(3, loaded.screenPositions.size(), "Case-only duplicates must collapse into one entry each");
+        assertTrue(loaded.screenPositions.containsKey("minecraft:pause"));
+        assertEquals(new ScreenPositionOverride(TipAnchor.TOP_RIGHT, 20, 22), loaded.screenPositions.get("minecraft:pause"));
+        assertTrue(loaded.screenPositions.containsKey("tips_reborn:default"));
+        assertEquals(
+                new ScreenPositionOverride(TipAnchor.MIDDLE_RIGHT, 16, 4),
+                loaded.screenPositions.get("com.example.CustomScreen")
+        );
+    }
+
     private static TipDefinition tip(String ns, String path, TipId category, TipSourceType sourceType) {
         return new TipDefinition(
                 TipId.of(ns, path),

@@ -1,14 +1,14 @@
 package com.euphony.tips_reborn.client;
 
-import com.euphony.tips_reborn.client.screen.ChatFormatEditorScreen;
-import com.euphony.tips_reborn.client.screen.ScreenPositionEditorScreen;
 import com.euphony.tips_reborn.client.screen.TipBrowserScreen;
 import com.euphony.tips_reborn.config.TipsRebornConfig;
 import com.euphony.tips_reborn.model.ConditionContext;
 import com.euphony.tips_reborn.model.ScreenPositionOverride;
 import com.euphony.tips_reborn.model.TipDefinition;
 import com.euphony.tips_reborn.model.TipId;
+import com.euphony.tips_reborn.service.ScreenSnapshotStore.WidgetBox;
 import com.euphony.tips_reborn.service.TipBagScheduler;
+import com.euphony.tips_reborn.service.TipCategoryRegistry;
 import com.euphony.tips_reborn.service.TipLayoutCalculator;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.ControlAction;
 import com.euphony.tips_reborn.service.TipLayoutCalculator.LayoutResult;
@@ -24,6 +24,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -46,6 +47,24 @@ public final class TipRenderer {
     private long fadeStartMs;
     private float hoverAlpha = 0.0f;
 
+    private Screen lastEvaluatedScreen;
+    private boolean hiddenByAvoidanceLastFrame;
+
+    // Wrapped text cache (invalidated on tip, width, language, reload, or category change)
+    private TipId cachedWrapTipId;
+    private int cachedWrapMaxTitleW = -1;
+    private int cachedWrapMaxTextW = -1;
+    private String cachedWrapLanguage;
+    private long cachedWrapReloadVersion = -1L;
+    private long cachedWrapCategoryVersion = -1L;
+    private TipComponentResolver.ResolvedTip cachedResolvedTip;
+    private List<FormattedCharSequence> cachedTitleLines = List.of();
+    private List<FormattedCharSequence> cachedBodyLines = List.of();
+    private int cachedTitleWidth;
+    private int cachedTitleHeight;
+    private int cachedBodyWidth;
+    private int cachedBodyHeight;
+
     private Screen lastScreen;
     private TipDefinition lastTip;
     private LayoutResult lastLayout;
@@ -62,6 +81,9 @@ public final class TipRenderer {
         lastFrameMs = -1L;
         lastTipId = null;
         hoverAlpha = 0.0f;
+        lastEvaluatedScreen = null;
+        hiddenByAvoidanceLastFrame = false;
+        clearWrapCache();
         clearHitState();
     }
 
@@ -70,29 +92,37 @@ public final class TipRenderer {
         TipsRebornConfig config = TipsRebornConfig.get();
         if (mc == null
                 || graphics == null
-                || screen == null
                 || !config.enabled
-                || screen instanceof TipBrowserScreen
-                || screen instanceof ChatFormatEditorScreen
-                || screen instanceof ScreenPositionEditorScreen) {
+                || VanillaScreenRegistry.isInternalOrConfigScreen(screen)) {
+            hiddenByAvoidanceLastFrame = false;
+            lastEvaluatedScreen = null;
             clearHitState();
             return;
         }
 
-        ConditionContext context = TipManager.INSTANCE.buildContext(mc, screen);
-        List<ScreenLayoutSnapshotCache.WidgetBox> capturedWidgets = null;
+        if (lastEvaluatedScreen != screen) {
+            lastEvaluatedScreen = screen;
+            hiddenByAvoidanceLastFrame = false;
+        }
+
+        TipManager.FrameEvaluation frameEval = TipManager.INSTANCE.evaluateScreenFrame(mc, screen, config);
+        ConditionContext context = frameEval.context();
+
+        List<WidgetBox> capturedWidgets = null;
         if (ScreenLayoutSnapshotCache.INSTANCE.needsCaptureCheck(screen)) {
             capturedWidgets = ScreenLayoutSnapshotCache.collectWidgetBoxes(screen);
             ScreenLayoutSnapshotCache.INSTANCE.captureIfNeeded(screen, context.screenTarget(), capturedWidgets);
         }
 
-        if (VanillaScreenRegistry.isBlacklisted(context.screenTarget(), config, TipManager.INSTANCE.getEvaluator())) {
+        if (frameEval.blacklisted()) {
+            hiddenByAvoidanceLastFrame = false;
             clearHitState();
             return;
         }
 
-        List<TipDefinition> eligible = TipManager.INSTANCE.getEligibleTips(context, config);
+        List<TipDefinition> eligible = frameEval.eligible();
         if (eligible.isEmpty()) {
+            hiddenByAvoidanceLastFrame = false;
             clearHitState();
             return;
         }
@@ -105,8 +135,11 @@ public final class TipRenderer {
         boolean hoveredPrev = (lastScreen == screen && lastLayout != null && lastLayout.isPointInsideCard(mouseX, mouseY));
         scheduler.setHovered(hoveredPrev);
 
-        TipDefinition tip = scheduler.tick(deltaMs, eligible, TipComponentResolver::getPlainText, config);
+        // Pause shuffle-bag timer progression while the tip was hidden by widget avoidance
+        long schedulerDeltaMs = hiddenByAvoidanceLastFrame ? 0L : deltaMs;
+        TipDefinition tip = scheduler.tick(schedulerDeltaMs, eligible, TipComponentResolver::getPlainText, config);
         if (tip == null) {
+            hiddenByAvoidanceLastFrame = false;
             clearHitState();
             return;
         }
@@ -121,7 +154,6 @@ public final class TipRenderer {
         boolean hasAnyControls = showPlaybackControls || showBrowserButton;
 
         Font font = mc.font;
-        TipComponentResolver.ResolvedTip resolved = TipComponentResolver.resolve(tip);
         float cardScale = TipLayoutCalculator.sanitizeScale(config.cardScale);
         float textScale = TipLayoutCalculator.sanitizeScale(config.textScale);
         int maxTextWidth = TipLayoutCalculator.computeMaxTextWidth(
@@ -139,31 +171,19 @@ public final class TipRenderer {
                 showBrowserButton
         );
 
-        List<FormattedCharSequence> titleLines = font.split(resolved.title(), maxTitleWidth);
-        List<FormattedCharSequence> bodyLines = font.split(resolved.body(), maxTextWidth);
-
-        int titleWidth = TipCardRenderer.measureMaxLineWidth(font, titleLines);
-        int titleHeight = titleLines.size() * font.lineHeight;
-        int bodyWidth = TipCardRenderer.measureMaxLineWidth(font, bodyLines);
-        int bodyHeight = bodyLines.size() * font.lineHeight;
+        String languageCode = mc.getLanguageManager() != null ? mc.getLanguageManager().getSelected() : "";
+        ensureWrappedTextCached(tip, font, maxTitleWidth, maxTextWidth, languageCode);
 
         List<Rect> obstacles;
         if (config.avoidScreenWidgets) {
-            List<ScreenLayoutSnapshotCache.WidgetBox> boxes = capturedWidgets != null
-                    ? capturedWidgets
-                    : ScreenLayoutSnapshotCache.collectWidgetBoxes(screen);
-            if (capturedWidgets == null) {
-                ScreenLayoutSnapshotCache.INSTANCE.captureIfNeeded(screen, context.screenTarget(), boxes);
-            }
-            obstacles = ScreenLayoutSnapshotCache.toRects(boxes);
+            obstacles = capturedWidgets != null
+                    ? ScreenLayoutSnapshotCache.toRects(capturedWidgets)
+                    : ScreenLayoutSnapshotCache.collectObstacleRects(screen);
         } else {
             obstacles = List.of();
         }
 
-        ScreenPositionOverride effectivePos = config.resolveEffectivePosition(
-                context.screenTarget(),
-                TipManager.INSTANCE.getEvaluator()
-        );
+        ScreenPositionOverride effectivePos = frameEval.effectivePosition();
 
         Optional<LayoutResult> layoutOpt = TipLayoutCalculator.calculateAvoidingObstacles(
                 screen.width,
@@ -174,10 +194,10 @@ public final class TipRenderer {
                 config.maxWidthPercent,
                 cardScale,
                 textScale,
-                titleWidth,
-                titleHeight,
-                bodyWidth,
-                bodyHeight,
+                cachedTitleWidth,
+                cachedTitleHeight,
+                cachedBodyWidth,
+                cachedBodyHeight,
                 config.showProgressBar,
                 showPlaybackControls,
                 showBrowserButton,
@@ -185,9 +205,11 @@ public final class TipRenderer {
                 obstacles
         );
         if (layoutOpt.isEmpty()) {
+            hiddenByAvoidanceLastFrame = true;
             clearHitState();
             return;
         }
+        hiddenByAvoidanceLastFrame = false;
         LayoutResult layout = layoutOpt.get();
 
         boolean isHovered = layout.isPointInsideCard(mouseX, mouseY);
@@ -197,8 +219,8 @@ public final class TipRenderer {
         this.lastScreen = screen;
         this.lastTip = tip;
         this.lastLayout = layout;
-        this.lastTitleLines = titleLines;
-        this.lastBodyLines = bodyLines;
+        this.lastTitleLines = cachedTitleLines;
+        this.lastBodyLines = cachedBodyLines;
         this.lastHoverControlsInteractive = hasAnyControls && (isHovered || hoverAlpha > 0.1f);
         this.lastEligible = eligible;
 
@@ -213,9 +235,9 @@ public final class TipRenderer {
                 graphics,
                 font,
                 layout,
-                titleLines,
-                bodyLines,
-                resolved.accentColor(),
+                cachedTitleLines,
+                cachedBodyLines,
+                cachedResolvedTip.accentColor(),
                 config.showBackgroundCard,
                 config.showProgressBar,
                 scheduler.getProgress(),
@@ -296,6 +318,60 @@ public final class TipRenderer {
             return true;
         }
         return false;
+    }
+
+    private void ensureWrappedTextCached(
+            TipDefinition tip,
+            Font font,
+            int maxTitleWidth,
+            int maxTextWidth,
+            String languageCode
+    ) {
+        long reloadVer = TipManager.INSTANCE.getReloadVersion();
+        long categoryVer = TipCategoryRegistry.INSTANCE.getVersion();
+        if (cachedResolvedTip != null
+                && tip.id().equals(cachedWrapTipId)
+                && maxTitleWidth == cachedWrapMaxTitleW
+                && maxTextWidth == cachedWrapMaxTextW
+                && Objects.equals(languageCode, cachedWrapLanguage)
+                && reloadVer == cachedWrapReloadVersion
+                && categoryVer == cachedWrapCategoryVersion) {
+            return;
+        }
+
+        TipComponentResolver.ResolvedTip resolved = TipComponentResolver.resolve(tip);
+        List<FormattedCharSequence> titleLines = font.split(resolved.title(), maxTitleWidth);
+        List<FormattedCharSequence> bodyLines = font.split(resolved.body(), maxTextWidth);
+
+        cachedWrapTipId = tip.id();
+        cachedWrapMaxTitleW = maxTitleWidth;
+        cachedWrapMaxTextW = maxTextWidth;
+        cachedWrapLanguage = languageCode;
+        cachedWrapReloadVersion = reloadVer;
+        cachedWrapCategoryVersion = categoryVer;
+        cachedResolvedTip = resolved;
+        cachedTitleLines = titleLines;
+        cachedBodyLines = bodyLines;
+        cachedTitleWidth = TipCardRenderer.measureMaxLineWidth(font, titleLines);
+        cachedTitleHeight = titleLines.size() * font.lineHeight;
+        cachedBodyWidth = TipCardRenderer.measureMaxLineWidth(font, bodyLines);
+        cachedBodyHeight = bodyLines.size() * font.lineHeight;
+    }
+
+    private void clearWrapCache() {
+        cachedWrapTipId = null;
+        cachedWrapMaxTitleW = -1;
+        cachedWrapMaxTextW = -1;
+        cachedWrapLanguage = null;
+        cachedWrapReloadVersion = -1L;
+        cachedWrapCategoryVersion = -1L;
+        cachedResolvedTip = null;
+        cachedTitleLines = List.of();
+        cachedBodyLines = List.of();
+        cachedTitleWidth = 0;
+        cachedTitleHeight = 0;
+        cachedBodyWidth = 0;
+        cachedBodyHeight = 0;
     }
 
     private void handleControlClick(Screen screen, ControlAction action) {

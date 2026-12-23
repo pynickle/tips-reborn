@@ -100,6 +100,33 @@ class TipCategoryParserTest {
     }
 
     @Test
+    void parsesBareKeyObjectMapUsingDefaultNamespaceEvenWhenDefaultIdPresent() {
+        String bareMapJson = """
+                {
+                  "bosses": {
+                    "title": "Boss Encounters",
+                    "color": "#EF4444"
+                  },
+                  "loot": {
+                    "color": "#22C55E"
+                  }
+                }
+                """;
+        TipCategoryParser.ParseResult result = TipCategoryParser.parse(
+                bareMapJson,
+                "mymod",
+                TipId.of("mymod", "extra_categories"),
+                "mymod:extra_categories.json"
+        );
+        assertFalse(result.hasErrors(), () -> "Unexpected errors: " + result.errors());
+        assertEquals(2, result.categories().size());
+        assertEquals(TipId.of("mymod", "bosses"), result.categories().get(0).id());
+        assertEquals(0xEF4444, result.categories().get(0).accentColor());
+        assertEquals(TipId.of("mymod", "loot"), result.categories().get(1).id());
+        assertEquals(0x22C55E, result.categories().get(1).accentColor());
+    }
+
+    @Test
     void isolatesInvalidColorAndMalformedEntries() {
         String mixedJson = """
                 {

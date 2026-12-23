@@ -86,10 +86,11 @@ public final class PeriodicTipService {
         } else {
             Component prefix = Component.translatable("text.tips_reborn.periodic.prefix");
             Component categoryName = TipComponentResolver.resolveCategoryName(tip.category());
+            Component chatTitle = TipComponentResolver.resolveChatTitle(tip);
             MutableComponent message = PeriodicMessageFormatter.format(
                     config.periodicChatFormat,
                     prefix,
-                    resolved.title(),
+                    chatTitle,
                     resolved.body(),
                     categoryName
             );

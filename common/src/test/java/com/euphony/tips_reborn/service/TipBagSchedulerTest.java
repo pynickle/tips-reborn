@@ -271,4 +271,44 @@ class TipBagSchedulerTest {
 
         assertEquals(4, seenInA.size());
     }
+
+    @Test
+    void cachesDurationAcrossSteadyFramesAndSkipsPlainTextLookupForFixedAndOverriddenTips() {
+        TipBagScheduler scheduler = new TipBagScheduler(new Random(11L));
+        TipsRebornConfig dynamicCfg = new TipsRebornConfig();
+        dynamicCfg.cycleMode = CyclePolicy.DYNAMIC;
+
+        int[] resolverCalls = {0};
+        List<TipDefinition> dynamicList = List.of(tip("dyn", 1, null));
+        for (int frame = 0; frame < 10; frame++) {
+            scheduler.tick(50, dynamicList, t -> {
+                resolverCalls[0]++;
+                return "Some sample text";
+            }, dynamicCfg);
+        }
+        assertEquals(1, resolverCalls[0], "Plain text resolver should only be invoked once while tip and config are unchanged");
+
+        // Tip with explicit cycle_time skips plain text resolver completely
+        scheduler.reset();
+        resolverCalls[0] = 0;
+        List<TipDefinition> fixedTipList = List.of(tip("override", 1, 9000));
+        scheduler.tick(50, fixedTipList, t -> {
+            resolverCalls[0]++;
+            return "Should not be queried";
+        }, dynamicCfg);
+        assertEquals(0, resolverCalls[0]);
+        assertEquals(9000L, scheduler.getCurrentDurationMs());
+
+        // FIXED cycle mode skips plain text resolver completely
+        scheduler.reset();
+        TipsRebornConfig fixedCfg = new TipsRebornConfig();
+        fixedCfg.cycleMode = CyclePolicy.FIXED;
+        fixedCfg.defaultCycleTimeMs = 6500;
+        scheduler.tick(50, dynamicList, t -> {
+            resolverCalls[0]++;
+            return "Should not be queried";
+        }, fixedCfg);
+        assertEquals(0, resolverCalls[0]);
+        assertEquals(6500L, scheduler.getCurrentDurationMs());
+    }
 }

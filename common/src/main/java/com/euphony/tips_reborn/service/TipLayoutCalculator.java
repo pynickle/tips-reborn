@@ -224,8 +224,10 @@ public final class TipLayoutCalculator {
     ) {
         float safeTextScale = sanitizeScale(textScale);
         int localMaxCardWidth = computeLocalMaxCardWidth(screenWidth, maxWidthPercent, cardScale);
-        int localMaxTextWidth = Math.max(MIN_TEXT_WIDTH, localMaxCardWidth - CARD_PADDING_X * 2);
-        return Math.max(MIN_TEXT_WIDTH, (int) Math.floor(localMaxTextWidth / safeTextScale));
+        int localMaxTextWidth = Math.max(16, localMaxCardWidth - CARD_PADDING_X * 2);
+        int scaledFit = Math.max(16, (int) Math.floor(localMaxTextWidth / safeTextScale));
+        int minRaw = Math.min(MIN_TEXT_WIDTH, scaledFit);
+        return Math.max(minRaw, scaledFit);
     }
 
     public static int computeMaxTitleWidth(
@@ -237,7 +239,9 @@ public final class TipLayoutCalculator {
         int controlsReserve = activeControls.isEmpty()
                 ? 0
                 : (computeControlsRowWidth(activeControls.size()) + HEADER_CONTROLS_GAP);
-        return Math.max(MIN_TEXT_WIDTH, localMaxTextWidth - controlsReserve);
+        int available = Math.max(1, localMaxTextWidth - controlsReserve);
+        int minTitle = Math.min(MIN_TEXT_WIDTH, available);
+        return Math.max(minTitle, available);
     }
 
     public static int computeMaxTitleWidth(
@@ -250,9 +254,11 @@ public final class TipLayoutCalculator {
     ) {
         float safeTextScale = sanitizeScale(textScale);
         int localMaxCardWidth = computeLocalMaxCardWidth(screenWidth, maxWidthPercent, cardScale);
-        int localMaxTextWidth = Math.max(MIN_TEXT_WIDTH, localMaxCardWidth - CARD_PADDING_X * 2);
+        int localMaxTextWidth = Math.max(16, localMaxCardWidth - CARD_PADDING_X * 2);
         int localMaxTitleWidth = computeMaxTitleWidth(localMaxTextWidth, showPlaybackControls, showBrowserButton);
-        return Math.max(MIN_TEXT_WIDTH, (int) Math.floor(localMaxTitleWidth / safeTextScale));
+        int rawFit = Math.max(1, (int) Math.floor(localMaxTitleWidth / safeTextScale));
+        int minRaw = Math.min(MIN_TEXT_WIDTH, rawFit);
+        return Math.max(minRaw, rawFit);
     }
 
     /**
@@ -418,32 +424,40 @@ public final class TipLayoutCalculator {
 
         List<Rect> paddedObstacles = padNonEmptyObstacles(obstacles);
         if (paddedObstacles.isEmpty()) {
-            return Optional.of(placeAtAnchor(
+            Rect cardRect = computeCardRect(
                     safeScreenWidth,
                     safeScreenHeight,
                     effectiveAnchor,
                     offsetX,
                     offsetY,
-                    local,
-                    safeCardScale,
-                    safeTextScale
-            ));
+                    local.localCardWidth(),
+                    local.localCardHeight(),
+                    safeCardScale
+            );
+            return Optional.of(materializeLayout(cardRect.x(), cardRect.y(), local, safeCardScale, safeTextScale));
         }
 
         for (int step = 0; ; step++) {
             float avoidanceScale = Math.max(safeMinAvoidance, 1.0f - step * AVOIDANCE_SCALE_STEP);
-            LayoutResult candidate = placeAtAnchor(
+            float candidateScale = safeCardScale * avoidanceScale;
+            Rect candidateRect = computeCardRect(
                     safeScreenWidth,
                     safeScreenHeight,
                     effectiveAnchor,
                     offsetX,
                     offsetY,
-                    local,
-                    safeCardScale * avoidanceScale,
-                    safeTextScale
+                    local.localCardWidth(),
+                    local.localCardHeight(),
+                    candidateScale
             );
-            if (!intersectsAny(candidate.cardRect(), paddedObstacles)) {
-                return Optional.of(candidate);
+            if (!intersectsAny(candidateRect, paddedObstacles)) {
+                return Optional.of(materializeLayout(
+                        candidateRect.x(),
+                        candidateRect.y(),
+                        local,
+                        candidateScale,
+                        safeTextScale
+                ));
             }
             if (avoidanceScale <= safeMinAvoidance + 1e-4f) {
                 break;
@@ -491,56 +505,46 @@ public final class TipLayoutCalculator {
             row = 1;
         }
 
-        TipAnchor anchor = switch (row * 3 + col) {
-            case 0 -> TipAnchor.TOP_LEFT;
-            case 1 -> TipAnchor.TOP_CENTER;
-            case 2 -> TipAnchor.TOP_RIGHT;
-            case 3 -> TipAnchor.MIDDLE_LEFT;
-            case 4 -> TipAnchor.MIDDLE_CENTER;
-            case 5 -> TipAnchor.MIDDLE_RIGHT;
-            case 6 -> TipAnchor.BOTTOM_LEFT;
-            case 7 -> TipAnchor.BOTTOM_CENTER;
-            default -> TipAnchor.BOTTOM_RIGHT;
+        TipAnchor anchor = TipAnchor.fromGrid(row, col);
+
+        int offsetX = switch (anchor.horizontal()) {
+            case LEFT -> cardX;
+            case CENTER -> cardX - (safeScreenWidth - safeCardWidth) / 2;
+            case RIGHT -> safeScreenWidth - safeCardWidth - cardX;
         };
 
-        int offsetX = switch (anchor) {
-            case TOP_LEFT, MIDDLE_LEFT, BOTTOM_LEFT -> cardX;
-            case TOP_CENTER, MIDDLE_CENTER, BOTTOM_CENTER -> cardX - (safeScreenWidth - safeCardWidth) / 2;
-            case TOP_RIGHT, MIDDLE_RIGHT, BOTTOM_RIGHT -> safeScreenWidth - safeCardWidth - cardX;
-        };
-
-        int offsetY = switch (anchor) {
-            case TOP_LEFT, TOP_CENTER, TOP_RIGHT -> cardY;
-            case MIDDLE_LEFT, MIDDLE_CENTER, MIDDLE_RIGHT -> cardY - (safeScreenHeight - safeCardHeight) / 2;
-            case BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT -> safeScreenHeight - safeCardHeight - cardY;
+        int offsetY = switch (anchor.vertical()) {
+            case TOP -> cardY;
+            case MIDDLE -> cardY - (safeScreenHeight - safeCardHeight) / 2;
+            case BOTTOM -> safeScreenHeight - safeCardHeight - cardY;
         };
 
         return new ScreenPositionOverride(anchor, offsetX, offsetY);
     }
 
-    private static LayoutResult placeAtAnchor(
+    private static Rect computeCardRect(
             int screenWidth,
             int screenHeight,
             TipAnchor anchor,
             int offsetX,
             int offsetY,
-            LocalCardGeometry local,
-            float renderScale,
-            float textScale
+            int localCardWidth,
+            int localCardHeight,
+            float renderScale
     ) {
-        int cardWidth = Math.max(1, (int) Math.ceil(local.localCardWidth() * renderScale));
-        int cardHeight = Math.max(1, (int) Math.ceil(local.localCardHeight() * renderScale));
+        int cardWidth = Math.max(1, (int) Math.ceil(localCardWidth * renderScale));
+        int cardHeight = Math.max(1, (int) Math.ceil(localCardHeight * renderScale));
 
-        int x = switch (anchor) {
-            case TOP_LEFT, MIDDLE_LEFT, BOTTOM_LEFT -> offsetX;
-            case TOP_CENTER, MIDDLE_CENTER, BOTTOM_CENTER -> (screenWidth - cardWidth) / 2 + offsetX;
-            case TOP_RIGHT, MIDDLE_RIGHT, BOTTOM_RIGHT -> screenWidth - cardWidth - offsetX;
+        int x = switch (anchor.horizontal()) {
+            case LEFT -> offsetX;
+            case CENTER -> (screenWidth - cardWidth) / 2 + offsetX;
+            case RIGHT -> screenWidth - cardWidth - offsetX;
         };
 
-        int y = switch (anchor) {
-            case TOP_LEFT, TOP_CENTER, TOP_RIGHT -> offsetY;
-            case MIDDLE_LEFT, MIDDLE_CENTER, MIDDLE_RIGHT -> (screenHeight - cardHeight) / 2 + offsetY;
-            case BOTTOM_LEFT, BOTTOM_CENTER, BOTTOM_RIGHT -> screenHeight - cardHeight - offsetY;
+        int y = switch (anchor.vertical()) {
+            case TOP -> offsetY;
+            case MIDDLE -> (screenHeight - cardHeight) / 2 + offsetY;
+            case BOTTOM -> screenHeight - cardHeight - offsetY;
         };
 
         int minX = Math.min(DEFAULT_MARGIN, Math.max(0, screenWidth - cardWidth));
@@ -551,7 +555,7 @@ public final class TipLayoutCalculator {
         int maxY = Math.max(minY, screenHeight - DEFAULT_MARGIN - cardHeight);
         y = clamp(y, minY, maxY);
 
-        return materializeLayout(x, y, local, renderScale, textScale);
+        return new Rect(x, y, cardWidth, cardHeight);
     }
 
     private static LocalCardGeometry buildLocalGeometry(
