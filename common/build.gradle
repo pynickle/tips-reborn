@@ -5,7 +5,7 @@ architectury {
 dependencies {
     implementation "net.fabricmc:fabric-loader:$rootProject.fabric_loader_version"
 
-    implementation("dev.isxander:yet-another-config-lib:${yacl_version}+26.1-fabric")
+    implementation("dev.isxander:yet-another-config-lib:${yacl_version}+26.2-fabric")
 
     testImplementation platform("org.junit:junit-bom:${rootProject.junit_version}")
     testImplementation "org.junit.jupiter:junit-jupiter"

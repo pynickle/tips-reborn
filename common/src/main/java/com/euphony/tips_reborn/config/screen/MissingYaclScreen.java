@@ -37,7 +37,7 @@ public final class MissingYaclScreen extends Screen {
 
         this.addRenderableWidget(Button.builder(
                         Component.translatable("gui.tips_reborn.missing_yacl.open_browser"),
-                        btn -> this.minecraft.setScreen(new TipBrowserScreen(this.parent))
+                        btn -> this.minecraft.gui.setScreen(new TipBrowserScreen(this.parent))
                 )
                 .bounds(centerX - buttonWidth / 2, startY, buttonWidth, 20)
                 .build());
@@ -75,7 +75,7 @@ public final class MissingYaclScreen extends Screen {
     @Override
     public void onClose() {
         if (this.minecraft != null) {
-            this.minecraft.setScreen(this.parent);
+            this.minecraft.gui.setScreen(this.parent);
         }
     }
 }

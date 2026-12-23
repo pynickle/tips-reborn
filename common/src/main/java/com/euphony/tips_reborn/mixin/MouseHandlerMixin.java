@@ -5,6 +5,7 @@ import com.euphony.tips_reborn.client.keymapping.TipsKeyMappings;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.InputQuirks;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
@@ -42,7 +43,8 @@ public abstract class MouseHandlerMixin {
         if (handle != window.handle()) {
             return;
         }
-        if (this.minecraft.getOverlay() != null || this.minecraft.screen == null) {
+        Screen screen = this.minecraft.gui.screen();
+        if (this.minecraft.gui.overlay() != null || screen == null) {
             return;
         }
         boolean macCtrlLeftClick = InputQuirks.SIMULATE_RIGHT_CLICK_WITH_LONG_LEFT_CLICK
@@ -57,12 +59,12 @@ public abstract class MouseHandlerMixin {
         MouseButtonEvent event = new MouseButtonEvent(mouseX, mouseY, effectiveButtonInfo);
 
         if (effectiveButtonInfo.button() == 0
-                && TipRenderer.INSTANCE.mouseClicked(this.minecraft.screen, mouseX, mouseY, 0)) {
+                && TipRenderer.INSTANCE.mouseClicked(screen, mouseX, mouseY, 0)) {
             ci.cancel();
             return;
         }
 
-        if (TipsKeyMappings.handleScreenMousePress(this.minecraft, this.minecraft.screen, event)) {
+        if (TipsKeyMappings.handleScreenMousePress(this.minecraft, screen, event)) {
             ci.cancel();
         }
     }

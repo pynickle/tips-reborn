@@ -56,8 +56,9 @@ public final class TipsKeyMappings {
             return;
         }
         while (OPEN_BROWSER.consumeClick()) {
-            if (!(minecraft.screen instanceof TipBrowserScreen)) {
-                minecraft.setScreen(new TipBrowserScreen(minecraft.screen));
+            Screen currentScreen = minecraft.gui.screen();
+            if (!(currentScreen instanceof TipBrowserScreen)) {
+                minecraft.gui.setScreen(new TipBrowserScreen(currentScreen));
             }
         }
         while (NEXT_TIP.consumeClick()) {
@@ -79,7 +80,7 @@ public final class TipsKeyMappings {
 
         if (!OPEN_BROWSER.isUnbound() && OPEN_BROWSER.matches(event)) {
             if (!(screen instanceof TipBrowserScreen)) {
-                minecraft.setScreen(new TipBrowserScreen(screen));
+                minecraft.gui.setScreen(new TipBrowserScreen(screen));
                 return true;
             }
             return false;
@@ -104,7 +105,7 @@ public final class TipsKeyMappings {
 
         if (!OPEN_BROWSER.isUnbound() && OPEN_BROWSER.matchesMouse(event)) {
             if (!(screen instanceof TipBrowserScreen)) {
-                minecraft.setScreen(new TipBrowserScreen(screen));
+                minecraft.gui.setScreen(new TipBrowserScreen(screen));
                 return true;
             }
             return false;

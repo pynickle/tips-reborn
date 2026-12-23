@@ -286,7 +286,7 @@ public final class TipRenderer {
 
     public boolean nextTip() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || lastScreen == null || mc.screen != lastScreen || lastEligible.isEmpty()) {
+        if (mc == null || lastScreen == null || mc.gui.screen() != lastScreen || lastEligible.isEmpty()) {
             return false;
         }
         TipDefinition advanced = scheduler.next(lastEligible);
@@ -300,7 +300,7 @@ public final class TipRenderer {
 
     public boolean previousTip() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || lastScreen == null || mc.screen != lastScreen || lastEligible.isEmpty()) {
+        if (mc == null || lastScreen == null || mc.gui.screen() != lastScreen || lastEligible.isEmpty()) {
             return false;
         }
         TipDefinition prev = scheduler.previous(lastEligible);
@@ -383,7 +383,7 @@ public final class TipRenderer {
                     fadeStartMs = Util.getMillis();
                 }
             }
-            case BROWSE -> Minecraft.getInstance().setScreen(new TipBrowserScreen(screen));
+            case BROWSE -> Minecraft.getInstance().gui.setScreen(new TipBrowserScreen(screen));
         }
     }
 

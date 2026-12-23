@@ -46,7 +46,8 @@ public final class PeriodicTipService {
             tickCounter = 0;
             return;
         }
-        if (minecraft.isPaused() || (minecraft.screen != null && minecraft.screen.isPauseScreen())) {
+        if (minecraft.isPaused()
+                || (minecraft.gui.screen() != null && minecraft.gui.screen().isPauseScreen())) {
             return;
         }
 
@@ -77,12 +78,12 @@ public final class PeriodicTipService {
                     ? resolved.title()
                     : Component.translatable("text.tips_reborn.toast.title")
                             .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
-            minecraft.getToastManager().addToast(SystemToast.multiline(
-                    minecraft,
+            SystemToast.add(
+                    minecraft.gui.toastManager(),
                     PERIODIC_TOAST_ID,
                     toastTitle,
                     resolved.body()
-            ));
+            );
         } else {
             Component prefix = Component.translatable("text.tips_reborn.periodic.prefix");
             Component categoryName = TipComponentResolver.resolveCategoryName(tip.category());
@@ -94,7 +95,7 @@ public final class PeriodicTipService {
                     resolved.body(),
                     categoryName
             );
-            minecraft.gui.getChat().addClientSystemMessage(message);
+            minecraft.gui.hud.getChat().addClientSystemMessage(message);
         }
     }
 }

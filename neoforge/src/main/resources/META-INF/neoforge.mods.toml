@@ -11,19 +11,19 @@ authors = "ENC_Euphony"
 description = '''
 Contextual, customizable gameplay tips for Minecraft loading, pause, death, sleeping, and optional in-game screens.
 '''
-logoFile = "icon.png"
+iconFile = "icon.png"
 
 [[dependencies.tips_reborn]]
 modId = "neoforge"
 type = "required"
-versionRange = "[26.1,)"
+versionRange = "[26.2,)"
 ordering = "NONE"
 side = "CLIENT"
 
 [[dependencies.tips_reborn]]
 modId = "minecraft"
 type = "required"
-versionRange = "[26.1,26.2)"
+versionRange = "[26.2,26.3)"
 ordering = "NONE"
 side = "CLIENT"
 

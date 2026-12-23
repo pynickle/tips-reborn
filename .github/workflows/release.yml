@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     branches:
-      - "mc-26.1.2"
+      - "mc-26.2"
 
 permissions:
   contents: write

@@ -80,7 +80,7 @@ public final class YaclConfigScreen {
                         .option(ButtonOption.createBuilder()
                                 .name(t("openBrowser"))
                                 .description(desc("openBrowser"))
-                                .action((yaclScreen, option) -> Minecraft.getInstance().setScreen(
+                                .action((yaclScreen, option) -> Minecraft.getInstance().gui.setScreen(
                                         new TipBrowserScreen(null, () -> YaclConfigScreen.create(grandparent))
                                 ))
                                 .build())
@@ -165,7 +165,7 @@ public final class YaclConfigScreen {
                                 .name(t("screenPositions"))
                                 .description(desc("screenPositions"))
                                 .text(Component.translatable("gui.tips_reborn.screen_positions.edit"))
-                                .action((yaclScreen, btn) -> Minecraft.getInstance().setScreen(
+                                .action((yaclScreen, btn) -> Minecraft.getInstance().gui.setScreen(
                                         new ScreenPositionEditorScreen(yaclScreen)
                                 ))
                                 .build())
@@ -368,7 +368,7 @@ public final class YaclConfigScreen {
                                 .name(t("periodicChatFormat"))
                                 .description(desc("periodicChatFormat"))
                                 .text(Component.translatable("gui.tips_reborn.chat_format.edit"))
-                                .action((yaclScreen, btn) -> Minecraft.getInstance().setScreen(
+                                .action((yaclScreen, btn) -> Minecraft.getInstance().gui.setScreen(
                                         new ChatFormatEditorScreen(yaclScreen)
                                 ))
                                 .build())

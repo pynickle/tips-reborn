@@ -322,7 +322,7 @@ public final class TipBrowserScreen extends Screen {
     @Override
     public void onClose() {
         if (this.minecraft != null) {
-            this.minecraft.setScreen(this.onCloseScreenSupplier.get());
+            this.minecraft.gui.setScreen(this.onCloseScreenSupplier.get());
         }
     }
 
