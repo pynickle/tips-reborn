@@ -1,3 +1,13 @@
+## [3.0.0](https://github.com/pynickle/tips-reborn/compare/v2.0.0...v3.0.0) (2026-12-23)
+
+### ⚠ BREAKING CHANGES
+
+* port to 26.2
+
+### ✨ Features
+
+* port to 26.2 ([8ec1395](https://github.com/pynickle/tips-reborn/commit/8ec1395d22976746ada2ef74c77ccc66fca40258))
+
 ## [2.0.0](https://github.com/pynickle/tips-reborn/compare/v1.0.0...v2.0.0) (2026-12-23)
 
 ### ⚠ BREAKING CHANGES
